@@ -1,0 +1,13 @@
+# Pinned to the versions verified on the development Mac (Python 3.12). Upgrade deliberately, then run:
+#   python -m pytest tests/ && python check_sources.py
+streamlit==1.67.0
+yfinance==1.8.0
+pandas==3.1.1
+numpy==2.5.5
+plotly==7.2.0
+scipy==1.18.1
+lxml==6.1.3            # Cleveland Fed nowcast table parsing (pandas.read_html)
+requests==2.34.2
+
+# Optional: AI-written macro narratives (also set ANTHROPIC_API_KEY as a secret)
+# anthropic

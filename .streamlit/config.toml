@@ -1,0 +1,22 @@
+[theme]
+base = "dark"
+primaryColor = "#3987e5"
+backgroundColor = "#111214"
+secondaryBackgroundColor = "#1a1a19"
+textColor = "#f0efec"
+font = "sans serif"
+
+[server]
+headless = true              # no "open browser?" prompt in containers / Streamlit Cloud
+runOnSave = false
+maxUploadSize = 20           # MB - enough for a progress backup .json
+enableXsrfProtection = true
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"      # hide developer menu items in demos
+
+[logger]
+level = "warning"
