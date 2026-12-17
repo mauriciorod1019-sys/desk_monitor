@@ -29,6 +29,7 @@ import pandas as pd  # noqa: E402
 import config  # noqa: E402
 import data_loader as dl  # noqa: E402
 from analytics import briefing as br  # noqa: E402
+from analytics import rotation as rot  # noqa: E402
 
 NOTES = Path.home() / "JarvisNotes" / "briefings"
 
@@ -94,7 +95,7 @@ def briefing() -> str:
     px_keys += [t for a, b, _, _ in config.NOWCASTS.values() for t in (a, b)]
     fred_keys = [k for rows in config.BRIEFING_DESKS.values() for k, _, kind, _ in rows if kind.startswith("fred")]
     fred_keys += [fb for fb, kind in config.FALLBACKS.values() if kind.startswith("fred")] + ["DGS10", "DGS2"]
-    b_px = dl.fetch_daily_ohlcv(tuple(dict.fromkeys(px_keys + list(config.SECTOR_ETFS))), period="3mo")
+    b_px = dl.fetch_daily_ohlcv(tuple(dict.fromkeys(px_keys + list(config.SECTOR_ETFS) + list(rot.TICKERS))), period="3mo")
     b_fred = dl.fetch_fred(tuple(fred_keys + list(config.INFLATION_SERIES)))
     px, fred = b_px.data or {}, b_fred.data or {}
     quotes = br.desk_quotes(px, fred)
@@ -119,7 +120,7 @@ def briefing() -> str:
     warns = (b_px.warnings + b_fred.warnings + b_news.warnings + b_movers.warnings + b_why.warnings)[:8]
     md = [f"# Morning briefing · {now:%A %B %d, %Y} · generated {now:%I:%M %p} ET",
           "", "Source: Macro Terminal · Yahoo Finance, FRED, news feeds", "",
-          "## Read-aloud script", "", text.strip(), "", "## Snapshot", "", *table]
+          "## Read-aloud script", "", text.strip(), "", "## Snapshot", "", *table, "", *rot.markdown(rot.rotation(px, config.SECTOR_ETFS))]
     if warns:
         md += ["", "## Data warnings", "", *[f"- {w}" for w in warns]]
     return "\n".join(md) + "\n"
