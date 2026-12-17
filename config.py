@@ -125,6 +125,29 @@ INFLATION_SERIES = {"CPIAUCSL": "CPI", "CPILFESL": "Core CPI"}   # FRED, monthly
 SECTOR_ETFS = {"XLK": "Tech", "XLC": "Comm", "XLY": "Disc", "XLF": "Fins", "XLI": "Indus", "XLV": "Health",
                "XLP": "Staples", "XLE": "Energy", "XLB": "Materials", "XLRE": "Real Est", "XLU": "Utilities"}
 NEWS_TICKERS = ["^GSPC", "SPY", "^TNX", "DX-Y.NYB", "CL=F", "GC=F", "XBI"]
+# Top 5 headlines: news searches (Google News, Bing as backup). Every result is then graded for every slot.
+_WIRES = "(site:reuters.com OR site:cnbc.com OR site:bloomberg.com)"
+HEADLINE_SEARCHES = {
+    "macro": f"{_WIRES} (stocks OR futures) (Fed OR yields OR jobs OR inflation OR tariffs)",
+    "deals": "(site:reuters.com OR site:wsj.com OR site:ft.com OR site:bloomberg.com OR site:cnbc.com) "
+             "(acquire OR merger OR takeover OR IPO OR \"share offering\")",
+    "calls": "(site:reuters.com OR site:cnbc.com OR site:marketwatch.com OR site:barrons.com) "
+             "(guidance OR forecast OR upgrade OR downgrade) shares",
+    "press releases": "(site:businesswire.com OR site:prnewswire.com OR site:globenewswire.com) (NYSE OR NASDAQ) "
+                      "(\"definitive agreement\" OR \"public offering\" OR \"share repurchase\")",
+    "flow": "stocks (\"index rebalance\" OR \"S&P 500 inclusion\" OR \"options expiration\" OR buyback OR "
+            "\"fund flows\" OR \"short squeeze\" OR \"equity stake\" OR \"block trade\")",
+    "flow (major outlets)": "(site:reuters.com OR site:bloomberg.com OR site:cnbc.com OR site:barrons.com OR "
+                            "site:marketwatch.com OR site:wsj.com) (stake OR buyback OR \"short sellers\" OR \"hedge funds\" "
+                            "OR \"fund flows\" OR rebalancing OR \"options expiration\") (stocks OR shares)",
+    "sector": "(site:reuters.com OR site:cnbc.com OR site:bloomberg.com OR site:barrons.com OR site:marketwatch.com) "
+              "(chip OR AI OR biotech OR healthcare OR bank OR energy OR software) stocks",
+    "wildcard": "(site:reuters.com OR site:bloomberg.com OR site:cnbc.com OR site:ft.com) (Nikkei OR yen OR "
+                "\"Bank of Japan\" OR China OR ECB OR STOXX OR oil OR copper)",
+    "credit": "(site:reuters.com OR site:bloomberg.com OR site:cnbc.com OR site:ft.com) (\"credit spreads\" OR "
+              "\"junk bonds\" OR \"private credit\" OR \"corporate bonds\")",
+}
+CNBC_RSS = "https://www.cnbc.com/id/100003114/device/rss/rss.html"
 MOVER_WATCHLIST = ["AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "TSLA", "AVGO", "JPM", "GS", "MS", "BAC",
                    "XOM", "CVX", "UNH", "LLY", "VRTX", "MRNA", "TMO", "BIIB", "AMD", "NFLX", "COST", "WMT"]
 
@@ -347,6 +370,11 @@ GDELT_COUNTRY = {"US": ["unitedstates"], "EU": ["germany", "france", "italy", "s
 SEC_CONTACT_EMAIL = ""          # e.g. "you@example.com"
 SEC_TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 SEC_FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json"
+SEC_SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK{cik:010d}.json"
+SEC_ARCHIVE_URL = "https://www.sec.gov/Archives/edgar/data/{cik}/{acc}/{doc}"
+INSIDER_LOOKBACK_DAYS = 30          # Form 4 window shown on each mover
+ALPHAVANTAGE_API_KEY = ""          # alphavantage.co free key (25 calls/day): news sentiment on movers
+DEAD_TICKER_PAUSE_SECONDS = 1800   # a ticker Yahoo returns nothing for is skipped this long before retrying
 
 # --- Stooq backup prices: since 2026 Stooq needs a (free, captcha) API key. Optional.
 STOOQ_APIKEY = ""               # get one at https://stooq.com/q/d/?s=spy.us&get_apikey
@@ -366,10 +394,9 @@ SURPRISE_REGION_CCY = {"US": "USD", "EU": "EUR", "EZ": "EUR", "EMU": "EUR", "DE"
 YOUTUBE_API_KEY = ""
 
 # --- Live mode: market pages refresh themselves; numbers flash green (up) / red (down) when they change.
-DEFAULT_MODE = "Desk View"          # or "Study Mode" to open with the prep pages showing
 LIVE_DEFAULT_SECONDS = 30                # 15 / 30 / 60 - faster = more Yahoo requests (it can rate-limit)
 LIVE_MAX_TICKERS = 150                   # cap on how many tickers get live quotes in one request
-LIVE_EXCLUDE_PAGES = ["today", "plan", "interview", "learn"]   # pages where you type - never auto-refresh
+LIVE_EXCLUDE_PAGES: list[str] = []   # slugs that should never auto-refresh
 
 
 

@@ -317,7 +317,15 @@ add("Asian & European indices", ["nikkei", "hang seng", "shanghai", "kospi", "eu
 add("Movers to check at the close", ["biggest movers", "movers"],
     "The day's largest % moves among liquid names.",
     "Ask for each: news (earnings, guidance, M&A) or flow (sector rotation, index rebalancing)?",
-    "If the whole sector moved, it's macro; if only the stock, it's company-specific.", {})
+    "If the whole sector moved, it's macro; if only the stock, it's company-specific. Reported = a headline links the "
+    "move to that cause. Likely = earnings or a rating change fits the timing. Possible = related news or a sector "
+    "move, with no confirmed link. Unclear = no stated cause found. Click 'read more' under a stock for its sources.", {})
+add("Top 5 headlines", ["top 5 headlines", "macro driver", "single-stock story", "flow / positioning", "sector theme",
+     "wildcard"],
+    "One headline per slot: macro driver, single-stock story, flow/positioning, sector theme and wildcard.",
+    "Each must pass three checks: does it change trading today, who's affected, and what's the takeaway?",
+    "Stories must be under 24 hours old and from a trusted source. If nothing passes, the slot stays empty. "
+    "'Why it matters' is a rule of thumb, not a forecast.", {})
 add("Headlines feed & tags", ["headlines", "live feed", "local press", "gdelt", "demo wire"],
     "News headlines tagged with the assets they're likely to move.",
     "Context for price moves - but by the time it's a headline, much of the move may be done.",

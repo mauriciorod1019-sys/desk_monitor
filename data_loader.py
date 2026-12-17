@@ -220,7 +220,7 @@ def _norm_news(item: dict) -> dict | None:
         t = pd.to_datetime(ts, unit="s", utc=True) if isinstance(ts, (int, float)) else pd.to_datetime(ts, utc=True)
     except Exception:
         t = pd.NaT
-    return {"title": title.strip(), "publisher": pub, "link": link, "time": t}
+    return {"title": title.strip(), "publisher": pub, "link": link, "time": t, "summary": c.get("summary") or ""}
 
 
 @st.cache_data(ttl=900, show_spinner="Loading headlines...")
@@ -244,14 +244,96 @@ def fetch_news(tickers: tuple[str, ...], n: int = 5, demo: bool = False) -> Load
     return LoadResult(df.to_dict("records"), [])
 
 
-@st.cache_data(ttl=900, show_spinner="Scanning for movers...")
+_MOVER_SCREENS = ("most_actives", "day_gainers", "day_losers", "small_cap_gainers", "undervalued_growth_stocks")
+
+
+def _premarket_movers(n: int) -> tuple[list[dict], list[str]]:
+    """Before the open, Yahoo's movers screeners still rank yesterday's session and can't sort by pre-market move.
+    So: pull a broad pool (most active, yesterday's gainers/losers, small-cap gainers, growth names), add companies
+    that reported since yesterday's close, and rank them by pre-market % change. Same filters: >$2B cap, >$5 price."""
+    import yfinance as yf
+    pool, warns = {}, []
+    for q in _MOVER_SCREENS:
+        try:
+            for x in yf.screen(q, count=250).get("quotes", []):
+                pool.setdefault(x.get("symbol"), x)
+        except Exception as e:
+            warns.append(_explain(e, f"the {q} screener"))
+    rows = []
+    for x in pool.values():
+        pct, px, cap = x.get("preMarketChangePercent"), x.get("preMarketPrice"), x.get("marketCap") or 0
+        if pct is None or not px or px <= 5 or cap <= 2e9 or x.get("quoteType") != "EQUITY":
+            continue
+        rows.append({"symbol": x["symbol"], "name": x.get("shortName") or x.get("longName") or "", "price": px, "pct": pct,
+                     "rel_volume": np.nan, "mkt_cap": cap, "long_name": x.get("longName") or x.get("shortName") or "",
+                     "asof": pd.to_datetime(x.get("preMarketTime"), unit="s", utc=True), "phase": "pre"})
+    extra, w = _earnings_premarket(set(pool))
+    return rows + extra, warns + w
+
+
+def _earnings_premarket(skip: set[str]) -> tuple[list[dict], list[str]]:
+    """Companies that reported after yesterday's close or before today's open, which the screeners can miss."""
+    import yfinance as yf
+    now = pd.Timestamp.now(tz="America/New_York")
+    try:
+        cal = yf.Calendars().get_earnings_calendar(start=(now - pd.Timedelta(days=4)).strftime("%Y-%m-%d"),
+                                                   end=(now + pd.Timedelta(days=1)).strftime("%Y-%m-%d"), limit=250,
+                                                   filter_most_active=False)
+    except Exception as e:
+        return [], [_explain(e, "the earnings calendar (pre-market movers)")]
+    if cal is None or not len(cal):
+        return [], []
+    cal = cal.reset_index()
+    sym = cal["Symbol"] if "Symbol" in cal else cal.iloc[:, 0]
+    when = pd.to_datetime(cal.get("Event Start Date", cal.get("Earnings Date")), errors="coerce", utc=True)
+    cap = pd.to_numeric(cal.get("Marketcap", pd.Series(0, index=cal.index)), errors="coerce").fillna(0)
+    since = (now.normalize() - pd.offsets.BDay(1) + pd.Timedelta(hours=16)).tz_convert("UTC")
+    names = [s for s, t, c in zip(sym, when, cap) if isinstance(s, str) and s.isalpha() and s not in skip and c > 2e9
+             and pd.notna(t) and since <= t <= now.tz_convert("UTC")][:40]
+    if not names:
+        return [], []
+    try:
+        day = yf.download(names, period="5d", interval="1d", prepost=False, auto_adjust=False, group_by="ticker",
+                          progress=False, threads=True)
+        bars = yf.download(names, period="1d", interval="5m", prepost=True, auto_adjust=False, group_by="ticker",
+                           progress=False, threads=True)
+    except Exception as e:
+        return [], [_explain(e, "pre-market prices for earnings names")]
+    out, today = [], now.tz_localize(None).normalize()
+    for s in names:
+        try:
+            d = day[s]["Close"].dropna()
+            d = d[pd.DatetimeIndex(d.index).tz_localize(None).normalize() < today]
+            b = bars[s]["Close"].dropna()
+            b.index = pd.DatetimeIndex(b.index).tz_convert("America/New_York")
+            b = b[(b.index.normalize().tz_localize(None) == today) & (b.index.hour * 60 + b.index.minute < 570)]
+            if d.empty or b.empty or b.iloc[-1] <= 5:
+                continue
+            out.append({"symbol": s, "name": "", "price": float(b.iloc[-1]), "pct": (b.iloc[-1] / d.iloc[-1] - 1) * 100,
+                        "rel_volume": np.nan, "mkt_cap": np.nan, "long_name": "", "asof": b.index[-1], "phase": "pre"})
+        except (KeyError, TypeError):
+            continue
+    return out, []
+
+
+@st.cache_data(ttl=300, show_spinner="Scanning for movers...")
 def fetch_movers(n: int = 5, demo: bool = False) -> LoadResult:
-    """Biggest US movers of the latest session (Yahoo screeners: >$2B cap, >$5 price), with a
-    watchlist fallback if the screener is unavailable."""
+    """Biggest US movers right now (>$2B cap, >$5 price). Before the open (4:00-9:30 ET): ranked by pre-market move.
+    During the session: today's move. After the close and overnight: the last session, labelled as such.
+    Falls back to a watchlist if the screener is unavailable."""
     if demo:
         return LoadResult(demo_data.movers(n))
     import yfinance as yf
     rows, warns = [], []
+    now = pd.Timestamp.now(tz="America/New_York")
+    mins = now.hour * 60 + now.minute
+    if now.weekday() < 5 and 240 <= mins < 570:                 # pre-market
+        rows, warns = _premarket_movers(n)
+        if rows:
+            df = pd.DataFrame(rows).dropna(subset=["pct"])
+            df = df.reindex(df["pct"].abs().sort_values(ascending=False).index).drop_duplicates("symbol").head(n)
+            return LoadResult(df.to_dict("records"), warns)
+        warns.append("No pre-market prices yet - showing the last session instead.")
     try:
         for q in ("day_gainers", "day_losers"):
             for x in yf.screen(q, count=15).get("quotes", []):
@@ -259,7 +341,8 @@ def fetch_movers(n: int = 5, demo: bool = False) -> LoadResult:
                 rows.append({"symbol": x.get("symbol"), "name": x.get("shortName") or x.get("longName") or "",
                              "price": x.get("regularMarketPrice"), "pct": x.get("regularMarketChangePercent"),
                              "rel_volume": (x.get("regularMarketVolume") or 0) / avg if avg else np.nan,
-                             "mkt_cap": x.get("marketCap")})
+                             "mkt_cap": x.get("marketCap"), "long_name": x.get("longName") or x.get("shortName") or "",
+                             "asof": pd.to_datetime(x.get("regularMarketTime"), unit="s", utc=True), "phase": "regular"})
     except Exception as e:
         warns.append(_explain(e, "the Yahoo movers screener") + " Using the watchlist instead.")
     if not rows:
@@ -269,7 +352,8 @@ def fetch_movers(n: int = 5, demo: bool = False) -> LoadResult:
                 continue
             rows.append({"symbol": t, "name": "", "price": d["Close"].iloc[-1],
                          "pct": (d["Close"].iloc[-1] / d["Close"].iloc[-2] - 1) * 100,
-                         "rel_volume": d["Volume"].iloc[-1] / d["Volume"].iloc[-21:-1].mean(), "mkt_cap": np.nan})
+                         "rel_volume": d["Volume"].iloc[-1] / d["Volume"].iloc[-21:-1].mean(), "mkt_cap": np.nan,
+                         "long_name": "", "asof": d.index[-1], "phase": "regular"})
     if not rows:
         return LoadResult([], warns + ["No mover data available."])
     df = pd.DataFrame(rows).dropna(subset=["pct"])
@@ -277,6 +361,171 @@ def fetch_movers(n: int = 5, demo: bool = False) -> LoadResult:
         return LoadResult([], warns + ["No mover data available."])
     df = df.reindex(df["pct"].abs().sort_values(ascending=False).index).drop_duplicates("symbol").head(n)
     return LoadResult(df.to_dict("records"), warns)
+
+
+def _mover_evidence(symbol: str, name: str) -> tuple[str, dict, list[str]]:
+    """Everything that could explain one stock's move. Each source fails on its own without losing the others."""
+    import yfinance as yf
+    from analytics import catalysts
+    tk = yf.Ticker(symbol)
+    ev, warns = {"news": [], "earnings": [], "ratings": [], "filings": [], "sector": ""}, []
+
+    def num(v):
+        return float(v) if v is not None and pd.notna(v) else None
+
+    def info():
+        i = tk.info or {}
+        ev["sector"] = i.get("sector") or ""
+        return i.get("longName") or ""
+
+    def news():
+        ev["news"] += [x for x in map(_norm_news, tk.news or []) if x]
+
+    def earnings():
+        df = tk.earnings_dates
+        for t, r in (df.iterrows() if df is not None else ()):
+            ev["earnings"].append({"time": t, "estimate": num(r.get("EPS Estimate")), "actual": num(r.get("Reported EPS"))})
+
+    def ratings():
+        df = tk.upgrades_downgrades                                  # GradeDate is UTC without a timezone label
+        for t, r in (df.sort_index(ascending=False).head(15).iterrows() if df is not None else ()):
+            ev["ratings"].append({"time": t, "firm": r.get("Firm"), "to": r.get("ToGrade"), "action": r.get("Action"),
+                                  "target": num(r.get("currentPriceTarget")),
+                                  "prior_target": num(r.get("priorPriceTarget"))})
+
+    def filings():
+        for f in (tk.sec_filings or [])[:10]:
+            ev["filings"].append({"date": f.get("date"), "type": f.get("type"), "link": f.get("edgarUrl")})
+
+    def run(what, fn):
+        try:
+            return fn()
+        except Exception as e:
+            warns.append(_explain(e, f"{symbol} {what}"))
+
+    full = run("company profile", info) or name
+    for what, fn in (("news", news), ("earnings dates", earnings), ("analyst ratings", ratings), ("SEC filings", filings)):
+        run(what, fn)
+    query = f'"{catalysts.clean_name(full)}" stock' if catalysts.clean_name(full) else f"{symbol} stock"
+    g = _news_search(query, 25)
+    ev["news"] += g.data or []
+    if not g.data:
+        warns += [f"{symbol} news search: {w}" for w in g.warnings]
+    ev["name"] = full
+    return symbol, ev, warns
+
+
+@st.cache_data(ttl=900, show_spinner="Finding out why they're moving...")
+def fetch_mover_evidence(movers: tuple[tuple[str, str], ...], demo: bool = False) -> LoadResult:
+    """((symbol, name), ...) -> {symbol: {news, earnings, ratings, filings, sector, name}}, fetched in parallel."""
+    if demo:
+        return LoadResult(demo_data.mover_evidence())
+    if not movers:
+        return LoadResult({})
+    from concurrent.futures import ThreadPoolExecutor
+    out, warns = {}, []
+    with ThreadPoolExecutor(max_workers=min(5, len(movers))) as pool:
+        for sym, ev, w in pool.map(lambda m: _mover_evidence(*m), movers):
+            out[sym] = ev
+            warns += w
+    return LoadResult(out, warns)
+
+
+@st.cache_data(ttl=900, show_spinner="Loading mover charts...")
+def fetch_mover_charts(movers: tuple[tuple[str, str], ...], demo: bool = False, prepost: bool = False) -> LoadResult:
+    """((symbol, quote time), ...) -> {symbol: 5-minute closes in ET, regular hours}. The quote time is part of the
+    cache key, so the charts reload whenever the movers' prices do."""
+    if demo:
+        return LoadResult(demo_data.mover_charts())
+    if not movers:
+        return LoadResult({})
+    import yfinance as yf
+    syms = [s for s, _ in movers]
+    try:
+        raw = yf.download(syms, period="5d", interval="5m", auto_adjust=False, prepost=prepost, group_by="ticker",
+                          progress=False, threads=True)
+    except Exception as e:
+        return LoadResult({}, [_explain(e, "mover charts")])
+    out, warns = {}, []
+    for s in syms:
+        try:
+            c = (raw[s] if isinstance(raw.columns, pd.MultiIndex) else raw)["Close"].dropna()
+            idx = pd.DatetimeIndex(c.index)
+            c.index = (idx.tz_localize("UTC") if idx.tz is None else idx).tz_convert("America/New_York")
+            if c.empty:
+                raise KeyError(s)
+            out[s] = c
+        except (KeyError, TypeError, AttributeError):
+            warns.append(f"{s}: no 5-minute prices for its chart.")
+    return LoadResult(out, warns)
+
+
+_US_EXCHANGES = {"NMS", "NYQ", "NGM", "NCM", "ASE", "BTS", "PCX"}
+
+
+def _us_ticker(name: str) -> str | None:
+    """US-listed ticker for a company name, but only if Yahoo's company name really matches."""
+    import yfinance as yf
+    from analytics import catalysts
+    want = catalysts.clean_name(name).lower()
+    if len(want) < 3:
+        return None
+    for q in yf.Search(name, max_results=5, news_count=0).quotes:
+        got = catalysts.clean_name(q.get("longname") or q.get("shortname") or "").lower()
+        if q.get("quoteType") == "EQUITY" and q.get("exchange") in _US_EXCHANGES and \
+                (got == want or (" " in want and got.startswith(want + " "))):
+            return q.get("symbol")
+    return None
+
+
+@st.cache_data(ttl=900, show_spinner="Choosing today's headlines...")
+def fetch_headline_pool(demo: bool = False) -> LoadResult:
+    """Candidate stories for the five headline slots -> {stories, lookup: {company name: US ticker}}."""
+    if demo:
+        return LoadResult({"stories": demo_data.headline_pool(), "lookup": {}})
+    from concurrent.futures import ThreadPoolExecutor
+    import sources
+    from analytics import headlines as hl
+
+    def cnbc():
+        try:
+            return [{**x, "publisher": x["publisher"] or "CNBC"}
+                    for x in sources.parse_rss_items(_get(config.CNBC_RSS, timeout=(8, 20), headers=BROWSER_UA).text)], []
+        except Exception as e:
+            return [], [_err("CNBC", e)]
+
+    def search(item):
+        r = _news_search(item[1], 100)
+        return r.data or [], [] if r.data else [f"Headline search ({item[0]}): {w}" for w in r.warnings]
+
+    def yahoo():
+        out = []
+        try:
+            for t in ("^GSPC", "SPY"):
+                out += [x for x in map(_norm_news, yf.Ticker(t).news or []) if x]
+        except Exception as e:
+            return out, [_explain(e, "market headlines")]
+        return out, []
+
+    def resolve(name):
+        try:
+            return name, _us_ticker(name)
+        except Exception:                                   # no ticker just means the story can't use this name
+            return name, None
+
+    import yfinance as yf
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        jobs = [pool.submit(cnbc), pool.submit(yahoo)] + [pool.submit(search, i) for i in config.HEADLINE_SEARCHES.items()]
+        results = [j.result() for j in jobs]
+        stories = [s for found, _ in results for s in found]
+        warns = [w for _, ws in results for w in ws]
+        now = pd.Timestamp.now(tz="UTC")
+        names = list(dict.fromkeys(n for s in stories if hl.usable(s, now) and hl._match("stock", s["title"])
+                                   for n in hl.deal_names(s["title"]) if n not in hl.NAMES))[:16]
+        lookup = {n: t for n, t in pool.map(resolve, names) if t}
+    if not stories:
+        warns.append("No headlines returned by any news source.")
+    return LoadResult({"stories": stories, "lookup": lookup}, warns)
 
 
 # --------------------------------------------------------------------------------------
@@ -606,6 +855,11 @@ BROWSER_UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) App
 @st.cache_data(ttl=900, show_spinner=False)
 def fetch_google_news(query: str, n: int = 40, country: str = "") -> LoadResult:
     """News search fallback chain (free, no keys): Google News RSS, then Bing News RSS."""
+    return _news_search(query, n, country)
+
+
+def _news_search(query: str, n: int = 40, country: str = "") -> LoadResult:
+    """Uncached body of fetch_google_news, safe to call from worker threads."""
     import sources
     warns = []
     feeds = [("Google News", "https://news.google.com/rss/search",
@@ -816,9 +1070,20 @@ def live_quotes(tickers: tuple[str, ...], demo: bool) -> dict:
     return res["q"]
 
 
+_DEAD: dict[str, float] = {}        # ticker -> time before which we don't ask Yahoo again (e.g. 2YY=F off-hours)
+
+
 def _yahoo_live(universe: tuple[str, ...]) -> dict:
-    """{ticker: (price, timestamp, None)} from yfinance 1-minute bars (delayed / near-real-time)."""
+    """{ticker: (price, timestamp, None)} from yfinance 1-minute bars (delayed / near-real-time).
+    Tickers that came back empty are paused for DEAD_TICKER_PAUSE_SECONDS, so the log isn't flooded every tick and
+    the page falls back (e.g. 2YY=F -> FRED DGS2) without a wasted request."""
+    import time
     import yfinance as yf
+    now = time.time()
+    asked = tuple(t for t in universe if _DEAD.get(t, 0) <= now)
+    if not asked:
+        return {}
+    universe = asked
     try:
         raw = yf.download(list(universe), period="1d", interval="1m", group_by="ticker", progress=False,
                           threads=True, prepost=True, auto_adjust=True)
@@ -837,6 +1102,9 @@ def _yahoo_live(universe: tuple[str, ...]) -> dict:
                 out[t] = (float(c.iloc[-1]), ts, None)
         except Exception:
             continue
+    for t in universe:
+        if t not in out:
+            _DEAD[t] = now + config.DEAD_TICKER_PAUSE_SECONDS
     return out
 
 
@@ -911,7 +1179,8 @@ def _guarded(name: str, data, warns: list[str], validate, post=None) -> LoadResu
 def provider_status() -> dict[str, bool]:
     """Which optional real-time providers are configured (keys via st.secrets / env / config)."""
     return {"Alpaca": bool(config.secret("ALPACA_API_KEY") and config.secret("ALPACA_SECRET_KEY")),
-            "Finnhub": bool(config.secret("FINNHUB_API_KEY")), "EIA": bool(config.secret("EIA_API_KEY"))}
+            "Finnhub": bool(config.secret("FINNHUB_API_KEY")), "EIA": bool(config.secret("EIA_API_KEY")),
+            "Alpha Vantage": bool(config.secret("ALPHAVANTAGE_API_KEY"))}
 
 
 def fetch_alpaca_snapshots(symbols: tuple[str, ...]) -> tuple[dict, list[str]]:
@@ -1164,3 +1433,126 @@ def fetch_eia_crude(demo: bool = False) -> LoadResult:
     except Exception as e:
         d, w = None, [_err("EIA weekly stocks", e).replace(key, "***")]
     return _guarded("eia_crude", d, w, sources.validate_eia)
+
+
+# --------------------------------------------------------------------------------------
+# SEC Form 4 insider trades (free, no key) and Alpha Vantage news sentiment (free key)
+# --------------------------------------------------------------------------------------
+@st.cache_data(ttl=24 * 3600, show_spinner=False)
+def _sec_cik_map() -> dict[str, int]:
+    tick = _get(config.SEC_TICKERS_URL, headers=_sec_headers()).json()
+    return {v["ticker"].upper(): int(v["cik_str"]) for v in tick.values() if v.get("ticker")}
+
+
+def _parse_form4(xml: str) -> list[dict]:
+    """Open-market buys (P) and sells (S) from one Form 4 XML. Grants, exercises and gifts are left out on purpose:
+    they say little about what an insider thinks of the price."""
+    import xml.etree.ElementTree as ET
+    root = ET.fromstring(xml)
+
+    def txt(node, path):
+        el = node.find(path)
+        return (el.text or "").strip() if el is not None and el.text else ""
+
+    owner = txt(root, "reportingOwner/reportingOwnerId/rptOwnerName")
+    rel = root.find("reportingOwner/reportingOwnerRelationship")
+    role = ""
+    if rel is not None:
+        role = txt(rel, "officerTitle") or ("Director" if txt(rel, "isDirector") in ("1", "true") else
+                                            "10% owner" if txt(rel, "isTenPercentOwner") in ("1", "true") else "")
+    out = []
+    for tx in root.findall("nonDerivativeTable/nonDerivativeTransaction"):
+        code = txt(tx, "transactionCoding/transactionCode")
+        if code not in ("P", "S"):
+            continue
+        try:
+            sh = float(txt(tx, "transactionAmounts/transactionShares/value") or 0)
+            px = float(txt(tx, "transactionAmounts/transactionPricePerShare/value") or 0)
+        except ValueError:
+            continue
+        out.append({"date": txt(tx, "transactionDate/value"), "owner": owner.title(), "role": role,
+                    "side": "buy" if code == "P" else "sell", "shares": sh, "price": px, "value": sh * px})
+    return out
+
+
+def _insiders_one(sym: str, cik: int, days: int) -> tuple[str, dict, list[str]]:
+    sub = _get(config.SEC_SUBMISSIONS_URL.format(cik=cik), headers=_sec_headers()).json()
+    rec = sub.get("filings", {}).get("recent", {})
+    cutoff = (pd.Timestamp.today().normalize() - pd.Timedelta(days=days)).strftime("%Y-%m-%d")
+    rows, warns, seen = [], [], 0
+    for form, date, acc, doc in zip(rec.get("form", []), rec.get("filingDate", []), rec.get("accessionNumber", []),
+                                    rec.get("primaryDocument", [])):
+        if date < cutoff:
+            break                                             # newest first
+        if form != "4" or seen >= 25:
+            continue
+        seen += 1
+        url = config.SEC_ARCHIVE_URL.format(cik=cik, acc=acc.replace("-", ""), doc=doc.split("/")[-1])
+        try:
+            rows += [{**r, "filed": date, "link": url} for r in _parse_form4(_get(url, headers=_sec_headers()).text)]
+        except Exception as e:
+            warns.append(_err(f"SEC Form 4 {sym}", e))
+    buy = sum(r["value"] for r in rows if r["side"] == "buy")
+    sell = sum(r["value"] for r in rows if r["side"] == "sell")
+    return sym, {"buy": buy, "sell": sell, "net": buy - sell, "n": len(rows), "forms": seen,
+                 "rows": sorted(rows, key=lambda r: r["date"], reverse=True)}, warns
+
+
+@st.cache_data(ttl=6 * 3600, show_spinner="Checking insider trades (SEC Form 4)...")
+def fetch_insider_trades(symbols: tuple[str, ...], days: int = config.INSIDER_LOOKBACK_DAYS,
+                         demo: bool = False) -> LoadResult:
+    """{symbol: {buy, sell, net ($), n trades, forms filed, rows[...]}} of open-market insider buys/sells from SEC
+    Form 4 filings in the last `days`. Free and keyless; symbols without a CIK (ETFs, foreign) are skipped."""
+    if demo:
+        return LoadResult({s: {"buy": 0.0, "sell": 0.0, "net": 0.0, "n": 0, "forms": 0, "rows": []} for s in symbols})
+    from concurrent.futures import ThreadPoolExecutor
+    try:
+        ciks = _sec_cik_map()
+    except Exception as e:
+        return LoadResult(None, [_err("SEC ticker list", e)])
+    todo = [(s, ciks[s.upper()]) for s in symbols if s.upper() in ciks]
+    out, warns = {}, []
+    with ThreadPoolExecutor(max_workers=4) as ex:              # SEC allows 10 requests/second
+        for fut in [ex.submit(_insiders_one, s, c, days) for s, c in todo]:
+            try:
+                s, v, w = fut.result()
+                out[s], warns = v, warns + w
+            except Exception as e:
+                warns.append(_err("SEC Form 4", e))
+    return LoadResult(out, warns)
+
+
+@st.cache_data(ttl=12 * 3600, show_spinner="Scoring news sentiment (Alpha Vantage)...")
+def fetch_news_sentiment(symbols: tuple[str, ...], day: str = "", demo: bool = False) -> LoadResult:
+    """{symbol: {score -1..1, label, n articles}} from Alpha Vantage NEWS_SENTIMENT over the last 3 days.
+    Free key = 25 calls/day, so it's one call per symbol cached 12h (`day` keys the cache per date)."""
+    if demo:
+        return LoadResult({})
+    key = config.secret("ALPHAVANTAGE_API_KEY")
+    if not key:
+        return LoadResult({}, ["SKIPPED: ALPHAVANTAGE_API_KEY not set - get a free key at alphavantage.co to score "
+                               "news sentiment on movers."])
+    since = (pd.Timestamp.utcnow() - pd.Timedelta(days=3)).strftime("%Y%m%dT%H%M")
+    out, warns = {}, []
+    for s in symbols:
+        try:
+            j = _get("https://www.alphavantage.co/query", params={"function": "NEWS_SENTIMENT", "tickers": s,
+                     "time_from": since, "limit": 50, "apikey": key}).json()
+            if "feed" not in j:
+                warns.append(f"Alpha Vantage {s}: {(j.get('Information') or j.get('Note') or j.get('Error Message') or 'no feed')[:140]}")
+                if "Information" in j or "Note" in j:
+                    break                                     # daily limit hit: stop asking
+                continue
+            scores = [float(t["ticker_sentiment_score"]) * float(t.get("relevance_score") or 1)
+                      for a in j["feed"] for t in a.get("ticker_sentiment", []) if t.get("ticker") == s]
+            rel = [float(t.get("relevance_score") or 1) for a in j["feed"] for t in a.get("ticker_sentiment", [])
+                   if t.get("ticker") == s]
+            if not scores:
+                continue
+            sc = sum(scores) / max(sum(rel), 1e-9)
+            label = ("Bullish" if sc >= .35 else "Somewhat bullish" if sc >= .15 else "Bearish" if sc <= -.35
+                     else "Somewhat bearish" if sc <= -.15 else "Neutral")
+            out[s] = {"score": sc, "label": label, "n": len(scores)}
+        except Exception as e:
+            warns.append(_err(f"Alpha Vantage {s}", e))
+    return LoadResult(out, warns)

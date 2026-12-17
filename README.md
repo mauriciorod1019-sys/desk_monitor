@@ -5,17 +5,13 @@ A Bloomberg-style macro and cross-asset terminal in Python and Streamlit, built 
 ## Run it
 
 ```bash
-cd desk_monitor
+cd ~/Documents/Projects/macro_terminal
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 python -m streamlit run app.py              # live data
-python -m streamlit run app.py -- --demo    # synthetic data, no internet needed
 python check_sources.py                     # checks every live data source and prints a pass/fail report
 python -m pytest tests/                     # offline test suite (pip install -r requirements-dev.txt)
 ```
-
-The sidebar **Mode** switch picks **Desk View** (the 12-page market terminal - use it in demos) or **Study Mode**
-(adds Today, Game Plan, Interview Prep and Learn). The app remembers your last choice.
 
 Always launch with `python -m streamlit` so the project's own Streamlit runs, not Anaconda's.
 
@@ -25,7 +21,7 @@ Always launch with `python -m streamlit` so the project's own Streamlit runs, no
 
 | Section | Page | What it does | Source |
 |---|---|---|---|
-| Daily | **Morning Briefing** | Tab 1: risk tone, top trade idea, credit spreads vs history, 5 headlines, movers, desk-by-desk cards, read-aloud script. Tab 2 (**Catalysts**): headline feed tagged by asset, economic calendar scored against consensus, earnings, central-bank dates | Yahoo, FRED |
+| Daily | **Morning Briefing** | Tab 1, in reading order: risk tone and market snapshot, what's on deck, 5 headline slots with why each matters and what to watch, 5 movers with intraday charts, likely reasons and sources, rates and credit, desk-by-desk cards, top trade idea and read-aloud script. Tab 2 (**Catalysts**): headline feed tagged by asset, economic calendar scored against consensus, earnings, central-bank dates | Yahoo, FRED |
 | Macro | **Macro Pilot** | Catalysts and scenario cards by asset (rule-based, or Claude-written with an API key) | Yahoo, FRED |
 | Macro | **Rates & Fed Pricing** | Central banks + fed funds futures path, and Kalshi prediction-market odds side by side | FRED, Yahoo, Kalshi |
 | Macro | **Indicators** | Regional macro prints, market-impact-weighted economic surprise index | FRED, Yahoo calendar |
@@ -37,11 +33,6 @@ Always launch with `python -m streamlit` so the project's own Streamlit runs, no
 | Desk Tools | **Vol · Regime · Execution** | Implied vs realized moves, **3-state Mahalanobis regime** (Risk-On / Transitional / Risk-Off), correlation regimes, block execution with **square-root impact + intraday U-shape adjustment** | Yahoo, FRED |
 | Trade Ideas | **Trade Ideas** | Engine setups pitched as institutional ideas: catalyst, variant view, expression, entry / target / invalidation, R/R, key cross-asset risk | all |
 | Trade Ideas | **Performance** | Scored journal + **Brier score & calibration chart, expectancy vs break-even, effective sample size (N_eff) and an N_eff-adjusted luck check** | journal |
-
-**Study Mode adds:** Today (routine, numbers quiz, **structured trade pitches**, **60-second market wrap drill**,
-release predictions), Game Plan (13-week plan, networking, **progress backup/restore**), Interview Prep (question
-bank, **cross-asset chain-reaction drills**, mental math, pitch builder, mock interview) and Learn (glossary, For You
-feed, page guides, data sources).
 
 ## Methodology
 

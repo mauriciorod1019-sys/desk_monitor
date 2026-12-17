@@ -279,8 +279,62 @@ def movers(n: int = 5) -> list[dict]:
     syms = [("MRNA", "Moderna"), ("NVDA", "NVIDIA"), ("VRTX", "Vertex Pharma"), ("TSLA", "Tesla"),
             ("BIIB", "Biogen"), ("XOM", "Exxon Mobil")]
     out = [{"symbol": s, "name": nm, "price": float(rng.uniform(30, 500)), "pct": float(rng.choice([-1, 1]) * rng.uniform(3, 12)),
-            "rel_volume": float(rng.uniform(1.2, 4.5)), "mkt_cap": np.nan} for s, nm in syms]
+            "rel_volume": float(rng.uniform(1.2, 4.5)), "mkt_cap": np.nan,
+            "long_name": nm, "asof": _demo_session()} for s, nm in syms]
     return sorted(out, key=lambda r: -abs(r["pct"]))[:n]
+
+
+def _demo_session() -> pd.Timestamp:
+    """Latest weekday, so demo movers always have a valid session."""
+    return pd.offsets.BDay().rollback(pd.Timestamp.now(tz="America/New_York").tz_localize(None).normalize())
+
+
+def mover_charts() -> dict[str, pd.Series]:
+    """Synthetic 5-minute path from the previous close to the mover's price."""
+    out = {}
+    for i, m in enumerate(movers(6)):
+        rng = np.random.default_rng(100 + i)
+        idx = pd.date_range(_demo_session() + pd.Timedelta(hours=9.5), periods=78, freq="5min", tz="America/New_York")
+        prev = m["price"] / (1 + m["pct"] / 100)
+        noise = rng.normal(0, 0.002, 78).cumsum()
+        noise -= np.linspace(0, noise[-1], 78)
+        out[m["symbol"]] = pd.Series(np.linspace(prev + (m["price"] - prev) * 0.6, m["price"], 78) * (1 + noise), idx)
+    return out
+
+
+def headline_pool() -> list[dict]:
+    now = pd.Timestamp.now(tz="UTC")
+    titles = ["[Demo] Treasury yields rise and stocks slip ahead of jobs data",
+              "[Demo] Apple raises full-year forecast on strong demand",
+              "[Demo] Equity funds see largest weekly outflow of the quarter",
+              "[Demo] Biotech shares climb as deal hopes return",
+              "[Demo] Yen firms as Bank of Japan signals tighter policy"]
+    return [{"title": t, "publisher": "Demo Wire", "link": None, "time": now - pd.Timedelta(minutes=25 * (i + 1))}
+            for i, t in enumerate(titles)]
+
+
+def mover_evidence() -> dict[str, dict]:
+    """Synthetic evidence covering each kind of answer, including 'no clear catalyst'."""
+    day = _demo_session()
+    t = min((day + pd.Timedelta(hours=15)).tz_localize("America/New_York").tz_convert("UTC"),
+            pd.Timestamp.now(tz="UTC") - pd.Timedelta(minutes=30))
+    out = {}
+    for i, m in enumerate(movers(6)):
+        up = m["pct"] >= 0
+        ev = {"news": [], "earnings": [], "ratings": [], "filings": [], "sector": "", "name": m["name"]}
+        word = "jumps" if up else "falls"
+        story = {"publisher": "Demo Wire", "link": None, "time": t, "summary": "Synthetic story for demo mode."}
+        if i == 0:
+            ev["news"] = [{**story, "title": f"[Demo] {m['name']} {word} after quarterly earnings"}]
+        elif i == 1:
+            ev["news"] = [{**story, "title": f"[Demo] {m['name']} in supply contract talks"}]
+        elif i == 2:
+            ev["ratings"] = [{"time": t, "firm": "[Demo] Broker", "to": "Buy" if up else "Sell",
+                              "action": "up" if up else "down", "target": 120.0, "prior_target": 100.0}]
+        elif i == 3:
+            ev["earnings"] = [{"time": t, "estimate": 1.00, "actual": 1.20 if up else 0.80}]
+        out[m["symbol"]] = ev
+    return out
 
 
 # --------------------------------------------------------------------------------------

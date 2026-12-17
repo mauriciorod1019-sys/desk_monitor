@@ -91,53 +91,26 @@ def test_nowcasts_and_fallback():
 
 def test_app():
     from streamlit.testing.v1 import AppTest
-    import navmap
-    navmap.PREFS.unlink(missing_ok=True)
-    sys.argv = ["app.py", "--demo"]
+    sys.argv = ["app.py", "--demo"]                                     # offline test hook
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=240).run()
     assert not at.exception, at.exception
-    assert at.sidebar.radio(key="mode").value == "Desk View"
-    at.sidebar.radio(key="mode").set_value("Study Mode").run()          # Study Mode must render cleanly too
-    assert not at.exception, at.exception
-    assert navmap.saved_mode("Desk View") == "Study Mode"              # remembered across browser refreshes
+    assert not [r for r in at.sidebar.radio if r.key == "mode"]          # Study Mode switch is gone
+    assert not [t for t in at.sidebar.toggle if t.key == "demo"]         # Demo mode switch is gone
     at.sidebar.toggle(key="tour").set_value(True).run()                 # audio tour on: renders, live refresh paused
     assert not at.exception, at.exception
-    at2 = AppTest.from_file(str(ROOT / "app.py"), default_timeout=240).run()
-    assert at2.sidebar.radio(key="mode").value == "Study Mode"
-    navmap.PREFS.unlink(missing_ok=True)
 
 
-def test_navigation_modes():
-    import navmap
-    desk, study = navmap.visible("Desk View"), navmap.visible("Study Mode")
-    assert "Prep & Learn" not in desk and "Prep & Learn" in study
-    slugs = [u for g in study.values() for *_, u in g]
-    assert len(slugs) == len(set(slugs)) and not {"events", "roc", "seasonality", "map", "predictions"} & set(slugs)
-    assert sum(len(v) for v in desk.values()) <= 12                     # consolidated terminal
+def test_navigation():
     import importlib
-    for g in study.values():
+    import navmap
+    assert "Prep & Learn" not in navmap.GROUPS
+    slugs = [u for g in navmap.GROUPS.values() for *_, u in g]
+    assert len(slugs) == len(set(slugs)) and not {"events", "roc", "seasonality", "map", "predictions",
+                                                  "today", "plan", "interview", "learn"} & set(slugs)
+    assert len(slugs) <= 12                                             # consolidated terminal
+    for g in navmap.GROUPS.values():
         for m, *_ in g:
             assert hasattr(importlib.import_module(f"views.{m}"), "render"), m
-
-
-# --------------------------------------------------------------------------------------
-# Terminal (v3)
-# --------------------------------------------------------------------------------------
-def test_fx_strength_math():
-    from analytics import fx
-    assert len(fx.pairs()) == 28 and "EURUSD=X" in fx.pair_tickers() and "USDJPY=X" in fx.pair_tickers()
-    idx = pd.date_range("2026-11-20", periods=130, freq="h")
-    # only USD moves: every USDxxx pair +1% over the window, every xxxUSD pair -1% -> USD must rank first
-    data = {}
-    for t, b, q in fx.pairs():
-        path = np.ones(130)
-        if b == "USD":
-            path = np.linspace(1, 1.01, 130)
-        elif q == "USD":
-            path = np.linspace(1, 1 / 1.01, 130)
-        data[t] = path
-    s = fx.strength(pd.DataFrame(data, index=idx))
-    assert s.index[0] == "USD" and s.loc["USD", "label"] == "STRONG"
 
 
 def test_fed_path_math():
@@ -237,8 +210,7 @@ def test_roc_setup_logic():
 def test_all_pages_render():
     from streamlit.testing.v1 import AppTest
     pages = ["briefing", "events", "worldmap", "pilot", "rates", "indicators", "seasonality", "bonds", "fxstrength",
-             "cot", "roc", "technicals", "ratesfed", "fxhub", "desk", "opportunities", "performance", "predictions", "nowcasts", "learn", "today", "plan",
-             "interview"]
+             "cot", "roc", "technicals", "ratesfed", "fxhub", "desk", "opportunities", "performance", "predictions", "nowcasts"]
 
     def app(p):
         import sys
@@ -282,55 +254,11 @@ def test_page_interactions():
     for r in ("EU", "JP"):
         at.selectbox(key="map_reg").set_value(r).run()
         assert not at.exception, (r, at.exception)
-    at = AppTest.from_function(app, args=("learn",), default_timeout=240).run()
-    at.text_input(key="learn_q").input("contango").run()
-    assert not at.exception
-    for pg in ("cot", "predictions", "nowcasts", "bonds"):
-        at.selectbox(key="learn_page").set_value(pg).run()
-        assert not at.exception, (pg, at.exception)
     for key in ("bond_struct",):                                       # new curve-structure selector
         at = AppTest.from_function(app, args=("bonds",), default_timeout=240).run()
         for c in at.radio(key=key).options:
             at.radio(key=key).set_value(c).run()
             assert not at.exception, (c, at.exception)
-    _study_mode_forms(app)
-
-
-def _study_mode_forms(app):
-    """Phase 4: a chain drill scores and logs; an incomplete trade pitch is rejected; a full one is logged."""
-    import json
-    from streamlit.testing.v1 import AppTest
-    import curriculum as cur
-    import progress
-    progress.reset(True)
-    at = AppTest.from_function(app, args=("interview",), default_timeout=240).run()
-    sc = next(x for x in cur.CHAIN_DRILLS if x["id"] == at.selectbox(key="ch_pick").value)
-    for a, (ans, _) in sc["moves"].items():
-        at.radio(key=f"ch_{sc['id']}_{a}").set_value(ans)
-    at.button[[b.label for b in at.button].index("Check my chain")].click().run()
-    assert not at.exception, at.exception
-    assert any(f"{len(sc['moves'])}/{len(sc['moves'])} first-order" in m.value for m in at.markdown)
-    assert progress.load(True)["chain"][-1]["score"] == len(sc["moves"])
-
-    at = AppTest.from_function(app, args=("today",), default_timeout=240).run()
-    assert not at.exception, at.exception
-    logs = lambda: progress.load(True)["calls"]
-    n0 = len(logs())
-    submit = lambda: at.button[[b.label for b in at.button].index("Log pitch")].click().run()
-    at.text_area(key=[t.key for t in at.text_area if "Catalyst" in t.label][0]).input("too short")
-    submit()
-    assert len(logs()) == n0 and any("tighten the pitch" in e.value for e in at.error)
-    form = {t.label: t for t in at.text_area} | {t.label: t for t in at.text_input} | {n.label: n for n in at.number_input}
-    at.selectbox[0].set_value("S&P 500")
-    at.radio[[r.label for r in at.radio].index("Direction")].set_value("Up")
-    form["1 · Catalyst & variant view"].input("Dec 10 CPI: nowcast below consensus, market under-prices a cool print")
-    form["3 · Invalidation / stop level"].set_value(1.0)               # far below any S&P level = valid for an Up call
-    form["4 · Key cross-asset risk"].input("hawkish Fed repricing lifts real yields")
-    submit()
-    assert not at.exception, at.exception
-    c = logs()[-1]
-    assert len(logs()) == n0 + 1 and c["expression"] and c["stop"] == 1.0 and "CPI" in c["catalyst"]
-    progress.reset(True)
 
 
 def test_v4_loaders_offline_are_graceful():

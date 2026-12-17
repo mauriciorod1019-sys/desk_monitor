@@ -2,3 +2,8 @@
 __pycache__/
 .DS_Store
 .env
+
+*.zip
+data/
+.streamlit/secrets.toml
+reports/

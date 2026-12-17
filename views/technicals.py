@@ -7,4 +7,4 @@ from views.hubs import hub
 def render(demo: bool) -> None:
     hub(demo, "Technicals & Seasonality", "Price-based tools: the Trend Reset scanner (momentum that has cooled off "
         "inside an uptrend) and seasonality (how each month has behaved historically).", "technicals",
-        [("📈 Trend Reset (ROC)", "roc"), ("📅 Seasonality", "seasonality")])
+        [(":material/trending_up: Trend reset (ROC)", "roc"), (":material/calendar_month: Seasonality", "seasonality")])

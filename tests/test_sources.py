@@ -603,7 +603,7 @@ def test_audio_tour_script_and_player():
     import tour
     import tour_player
     slugs = {u for g in navmap.GROUPS.values() for *_, u in g}
-    assert len(tour.EPISODES) >= 15 and tour.n_steps() >= 120
+    assert len(tour.EPISODES) >= 13 and tour.n_steps() >= 90
     covered = {s["page"] for ep in tour.EPISODES for s in ep["steps"]}
     assert covered == slugs, f"tour misses pages: {slugs - covered}"          # every page in the terminal is toured
     for ep in tour.EPISODES:
@@ -760,3 +760,29 @@ if __name__ == "__main__":
                 fails += 1
                 print("FAIL", name, type(e).__name__, e)
     sys.exit(1 if fails else 0)
+
+
+def test_form4_parser_keeps_only_open_market_trades():
+    import data_loader as dl
+    xml = """<ownershipDocument><reportingOwner><reportingOwnerId><rptOwnerName>DOE JANE</rptOwnerName></reportingOwnerId>
+    <reportingOwnerRelationship><isDirector>1</isDirector></reportingOwnerRelationship></reportingOwner>
+    <nonDerivativeTable>
+    <nonDerivativeTransaction><transactionDate><value>2026-12-01</value></transactionDate>
+      <transactionCoding><transactionCode>P</transactionCode></transactionCoding>
+      <transactionAmounts><transactionShares><value>100</value></transactionShares>
+      <transactionPricePerShare><value>50</value></transactionPricePerShare></transactionAmounts></nonDerivativeTransaction>
+    <nonDerivativeTransaction><transactionDate><value>2026-12-01</value></transactionDate>
+      <transactionCoding><transactionCode>A</transactionCode></transactionCoding>
+      <transactionAmounts><transactionShares><value>999</value></transactionShares>
+      <transactionPricePerShare><value>0</value></transactionPricePerShare></transactionAmounts></nonDerivativeTransaction>
+    </nonDerivativeTable></ownershipDocument>"""
+    rows = dl._parse_form4(xml)
+    assert len(rows) == 1 and rows[0]["side"] == "buy" and rows[0]["value"] == 5000 and rows[0]["role"] == "Director"
+
+
+def test_news_sentiment_skips_cleanly_without_key(monkeypatch):
+    import config
+    import data_loader as dl
+    monkeypatch.setattr(config, "secret", lambda name, default="": "")
+    r = dl.fetch_news_sentiment.__wrapped__(("AAPL",))
+    assert r.data == {} and "ALPHAVANTAGE_API_KEY" in r.warnings[0]

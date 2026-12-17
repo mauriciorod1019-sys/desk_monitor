@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 
 import config
+from analytics.headlines import SLOTS
 
 SPARK_DAYS = 22                     # ~1 month of sessions in each sparkline
 
@@ -110,11 +111,30 @@ def desk_quotes(daily: dict[str, pd.DataFrame], fred: dict[str, pd.Series]) -> d
     return out
 
 
-def curve_2s10s(quotes: dict[str, list[Quote]]) -> float | None:
+def curve(quotes: dict[str, list[Quote]], fred: dict[str, pd.Series] | None = None) -> dict | None:
+    """2s10s in bp, never mixing dates. Live 2Y and 10Y if both are from the same day; otherwise FRED's DGS10 minus
+    DGS2 on their latest shared date. -> {"bp", "date", "live"}, or None."""
     rates = {q.key: q for q in quotes.get("Rates", [])}
-    if "2YY=F" in rates and "10Y=F" in rates:
-        return (rates["10Y=F"].last - rates["2YY=F"].last) * 100
+    two, ten = rates.get("2YY=F"), rates.get("10Y=F")
+    if two and ten and pd.Timestamp(two.asof).normalize() == pd.Timestamp(ten.asof).normalize():
+        return {"bp": (ten.last - two.last) * 100, "date": pd.Timestamp(ten.asof), "live": True}
+    fred = fred or {}
+    if "DGS10" in fred and "DGS2" in fred:
+        both = pd.concat([fred["DGS10"], fred["DGS2"]], axis=1, join="inner").dropna()
+        if len(both):
+            return {"bp": float(both.iloc[-1, 0] - both.iloc[-1, 1]) * 100, "date": both.index[-1], "live": False}
     return None
+
+
+def curve_2s10s(quotes: dict[str, list[Quote]], fred: dict[str, pd.Series] | None = None) -> float | None:
+    c = curve(quotes, fred)
+    return c["bp"] if c else None
+
+
+def curve_note(c: dict | None) -> str:
+    if c is None:
+        return ""
+    return "10Y minus 2Y, live" if c["live"] else f"10Y minus 2Y, FRED {c['date']:%b %d} (latest date with both)"
 
 
 def inflation(fred: dict[str, pd.Series]) -> list[dict]:
@@ -200,18 +220,36 @@ def _say(q: Quote) -> str:
     return f"{q.label} {direction} {abs(q.change):.2f}% at {q.last:,.{q.decimals}f}"
 
 
-def script(headlines: list[dict], movers: list[dict], quotes: dict[str, list[Quote]], infl: list[dict],
-           tone: dict, events: list[dict], sectors: list[tuple[str, str, float]]) -> str:
+def _why(c) -> str:
+    """Mover's reason for the read-aloud script, worded to match how strong the evidence is."""
+    if c is None:
+        return ""
+    if c.level == "Unclear":
+        return " No clear catalyst found."
+    lead = {"Reported": "Reported reason", "Likely": "Likely reason, based on timing"}.get(c.level, "Possible reason, not confirmed")
+    return f" {lead} ({c.category}): {c.reason.rstrip('.')}" + (f", per {c.source}." if c.source else ".")
+
+
+def script(headlines: list, movers: list[dict], quotes: dict[str, list[Quote]], infl: list[dict],
+           tone: dict, events: list[dict], sectors: list[tuple[str, str, float]], fred: dict | None = None) -> str:
     """Plain-English briefing in the order you'd read it out, desk by desk."""
     L = [f"Good morning. Overall tone: {tone['label'].lower()}."]
+    if events:
+        e = events[0]
+        L.append(f"\nOn deck: {e['event']} on {e['date']:%A %b %d} at {e['time']} ET"
+                 f" ({'today' if e['days'] == 0 else str(e['days']) + ' days away'}).")
     if headlines:
         L.append("\nTop headlines:")
-        L += [f"{i}. {h['title']}" for i, h in enumerate(headlines, 1)]
+        for i, h in enumerate(headlines, 1):
+            if isinstance(h, dict):
+                L.append(f"{i}. {h['title']}")
+            else:                                                # headlines.Pick: say why it matters and what to watch
+                L.append(f"{i}. {SLOTS[h.slot]}: {h.title}. {h.why} Watch: {h.watch}.")
     if movers:
         L.append("\nNames to watch into the close:")
         for m in movers:
             rv = f", on {m['rel_volume']:.1f}x normal volume" if np.isfinite(m.get("rel_volume") or np.nan) else ""
-            L.append(f"- {m['symbol']} {'up' if m['pct'] > 0 else 'down'} {abs(m['pct']):.1f}%{rv}.")
+            L.append(f"- {m['symbol']} {'up' if m['pct'] > 0 else 'down'} {abs(m['pct']):.1f}%{rv}.{_why(m.get('catalyst'))}")
     if infl:
         L.append("\nInflation: " + "; ".join(f"{x['label']} is running {x['yoy']:.1f}% year over year as of "
                                              f"{x['month']:%B}" for x in infl) + ".")
@@ -220,14 +258,12 @@ def script(headlines: list[dict], movers: list[dict], quotes: dict[str, list[Quo
             continue
         line = f"{desk}: " + "; ".join(_say(q) for q in qs) + "."
         if desk == "Rates":
-            c = curve_2s10s(quotes)
-            if c is not None:
-                line += f" The 2s10s curve is {c:+.0f} basis points ({'positively sloped' if c > 0 else 'inverted'})."
+            cv = curve(quotes, fred)
+            if cv is not None:
+                c = cv["bp"]
+                when = "" if cv["live"] else f" as of {cv['date']:%B %d}"
+                line += f" The 2s10s curve is {c:+.0f} basis points{when} ({'positively sloped' if c > 0 else 'inverted'})."
         if desk == "US equities" and sectors:
             line += f" Best sector {sectors[0][1]} {sectors[0][2]:+.1f}%, worst {sectors[-1][1]} {sectors[-1][2]:+.1f}%."
         L.append("\n" + line)
-    if events:
-        e = events[0]
-        L.append(f"\nOn deck: {e['event']} on {e['date']:%A %b %d} at {e['time']} ET"
-                 f" ({'today' if e['days'] == 0 else str(e['days']) + ' days away'}).")
     return "\n".join(L)

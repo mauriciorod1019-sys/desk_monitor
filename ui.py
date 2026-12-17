@@ -28,27 +28,27 @@ def inject_css() -> None:
     st.markdown(f"""
     <style>
       .block-container {{padding-top: 2.2rem; max-width: 1500px;}}
-      div[data-testid="stMetric"] {{background:{config.SURFACE}; border:1px solid #2b2b29; border-radius:8px; padding:10px 14px;}}
-      div[data-testid="stMetricLabel"] p {{color:{config.TEXT_MUTED}; font-size:0.78rem; text-transform:uppercase; letter-spacing:.04em;}}
-      .badge {{display:inline-block; padding:4px 12px; border-radius:6px; font-weight:700; letter-spacing:.05em;}}
-      .bcard {{background:{config.SURFACE}; border:1px solid #2b2b29; border-radius:12px; padding:14px 16px 8px; margin-bottom:14px;}}
-      .bcard h4 {{font-size:0.74rem; font-weight:600; color:{config.TEXT_MUTED}; text-transform:uppercase; letter-spacing:.09em; margin:0 0 6px; padding:0;}}
+      div[data-testid="stMetric"] {{background:{config.SURFACE}; border:1px solid #2b2b29; border-radius:8px; padding:12px 16px;}}
+      div[data-testid="stMetricLabel"] p {{color:{config.TEXT_MUTED}; font-size:0.78rem; letter-spacing:.01em;}}
+      .badge {{display:inline-block; padding:4px 12px; border-radius:6px; font-weight:600; letter-spacing:.01em;}}
+      .bcard {{background:{config.SURFACE}; border:1px solid #2b2b29; border-radius:12px; padding:16px 16px 8px; margin-bottom:16px;}}
+      .bcard h4 {{font-size:0.74rem; font-weight:600; color:{config.TEXT_MUTED}; letter-spacing:.01em; margin:0 0 6px; padding:0;}}
       .brow {{display:grid; grid-template-columns:minmax(0,1.5fr) 84px minmax(0,1fr) minmax(0,1fr); gap:8px; align-items:center;
-              padding:6px 0; border-top:1px solid #262624; font-variant-numeric:tabular-nums; font-size:0.92rem;}}
+              padding:8px 0; border-top:1px solid #262624; font-variant-numeric:tabular-nums; font-size:0.92rem;}}
       .brow .lbl {{color:{config.TEXT};}} .brow .lvl {{text-align:right; font-weight:600;}} .brow .chg {{text-align:right; font-size:0.85rem;}}
       .brow .sub {{color:{config.TEXT_MUTED}; font-size:0.72rem; display:block;}}
       .up {{color:{config.UP_COLOR};}} .dn {{color:{config.DOWN_COLOR};}} .muted {{color:{config.TEXT_MUTED};}}
       .hero {{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:6px 0 16px;}}
       .hero > div {{background:{config.SURFACE}; border:1px solid #2b2b29; border-radius:12px; padding:12px 16px;}}
-      .hero .k {{font-size:0.72rem; color:{config.TEXT_MUTED}; text-transform:uppercase; letter-spacing:.08em;}}
-      .hero .v {{font-size:1.45rem; font-weight:700; margin-top:2px;}} .hero .s {{font-size:0.8rem; color:{config.TEXT_MUTED};}}
+      .hero .k {{font-size:0.72rem; color:{config.TEXT_MUTED}; letter-spacing:.01em;}}
+      .hero .v {{font-size:1.45rem; font-weight:600; margin-top:2px;}} .hero .s {{font-size:0.8rem; color:{config.TEXT_MUTED};}}
       .news {{display:flex; gap:12px; padding:8px 0; border-top:1px solid #262624; align-items:flex-start;}}
-      .news .n {{min-width:24px; height:24px; border-radius:6px; background:#2a78d633; color:#86b6ef; font-weight:700;
+      .news .n {{min-width:24px; height:24px; border-radius:6px; background:#262624; color:{config.TEXT_MUTED}; font-weight:600;
                  font-size:0.8rem; display:flex; align-items:center; justify-content:center;}}
       .news a {{color:{config.TEXT}; text-decoration:none; font-weight:500;}} .news a:hover {{text-decoration:underline;}}
       .chips {{display:flex; flex-wrap:wrap; gap:6px; padding:8px 0 6px; border-top:1px solid #262624;}}
-      .chip {{padding:3px 8px; border-radius:6px; font-size:0.78rem; font-variant-numeric:tabular-nums;}}
-      .desk-h {{font-size:0.8rem; color:{config.TEXT_MUTED}; text-transform:uppercase; letter-spacing:.08em; margin-bottom:-6px;}}
+      .chip {{padding:4px 8px; border-radius:6px; font-size:0.78rem; font-variant-numeric:tabular-nums;}}
+      .desk-h {{font-size:0.8rem; color:{config.TEXT_MUTED}; letter-spacing:.01em; margin-bottom:-6px;}}
     </style>""", unsafe_allow_html=True)
 
 
@@ -79,7 +79,7 @@ def info_metric(col, label: str, value: str, note: str) -> None:
 
 def show_warnings(warns: list[str], where=st) -> None:
     for w in dict.fromkeys(warns):        # de-duplicate, keep order
-        where.warning(w, icon="⚠️")
+        where.warning(w, icon=":material/warning:")
 
 
 def diverging_cell(v: float, vmax: float = 1.0) -> str:
@@ -180,16 +180,16 @@ TERMINAL_CSS = f"""
   .ph {{display:flex; align-items:baseline; gap:14px; margin: 4px 0 2px;}}
   .ph h1 {{font-size:1.55rem !important; margin:0; padding:0;}} .ph .sub {{color:{config.TEXT_MUTED}; font-size:0.85rem;}}
   .phd {{color:{config.TEXT_MUTED}; font-size:0.88rem; margin: 0 0 14px; max-width: 980px;}}
-  .opp {{background:{config.SURFACE}; border:1px solid #2b2b29; border-radius:12px; padding:14px 16px; margin-bottom:12px;}}
-  .opp.long {{border-left:3px solid {config.UP_COLOR};}} .opp.short {{border-left:3px solid {config.DOWN_COLOR};}}
+  .opp {{background:{config.SURFACE}; border:1px solid #2b2b29; border-radius:12px; padding:16px; margin-bottom:12px;}}
+  .opp.long {{border-left:2px solid {config.UP_COLOR};}} .opp.short {{border-left:2px solid {config.DOWN_COLOR};}}
   .opp .top {{display:flex; align-items:center; gap:10px; flex-wrap:wrap;}}
-  .opp .asset {{font-size:1.15rem; font-weight:700; letter-spacing:.02em;}}
+  .opp .asset {{font-size:1.15rem; font-weight:600; letter-spacing:.02em;}}
   .opp .pitch {{display:grid; grid-template-columns:104px 1fr; gap:8px; font-size:.82rem; padding:3px 0;
                border-top:1px dashed #2b2b29;}}
-  .opp .pitch .pl {{color:{config.TEXT_MUTED}; font-size:.7rem; letter-spacing:.08em; text-transform:uppercase;
+  .opp .pitch .pl {{color:{config.TEXT_MUTED}; font-size:.7rem; letter-spacing:.01em; 
                    padding-top:2px;}}
-  .pill {{display:inline-block; padding:2px 8px; border-radius:5px; font-size:0.72rem; font-weight:700; letter-spacing:.05em;}}
-  .conf {{margin-left:auto; font-size:1.35rem; font-weight:700; font-variant-numeric:tabular-nums;}}
+  .pill {{display:inline-block; padding:2px 8px; border-radius:5px; font-size:0.72rem; font-weight:600; letter-spacing:.01em;}}
+  .conf {{margin-left:auto; font-size:1.35rem; font-weight:600; font-variant-numeric:tabular-nums;}}
   .lv {{display:flex; gap:18px; font-size:0.82rem; color:{config.TEXT_MUTED}; margin:6px 0; font-variant-numeric:tabular-nums;}}
   .lv b {{color:{config.TEXT};}}
   .why {{font-size:0.84rem; color:{config.TEXT}; margin:4px 0 0 0; padding-left:16px;}}
@@ -198,8 +198,8 @@ TERMINAL_CSS = f"""
   .fbar .track {{position:relative; height:6px; background:#262624; border-radius:3px;}}
   .fbar .fill {{position:absolute; top:0; height:6px; border-radius:3px;}}
   .kpi {{background:{config.SURFACE}; border:1px solid #2b2b29; border-radius:10px; padding:12px 14px;}}
-  .kpi .k {{font-size:0.7rem; color:{config.TEXT_MUTED}; text-transform:uppercase; letter-spacing:.08em;}}
-  .kpi .v {{font-size:1.5rem; font-weight:700; font-variant-numeric:tabular-nums; margin-top:2px;}}
+  .kpi .k {{font-size:0.7rem; color:{config.TEXT_MUTED}; letter-spacing:.01em;}}
+  .kpi .v {{font-size:1.5rem; font-weight:600; font-variant-numeric:tabular-nums; margin-top:2px;}}
   .kpi .s {{font-size:0.75rem; color:{config.TEXT_MUTED};}}
   .grid {{display:grid; gap:12px;}}
   .cotrow {{display:grid; grid-template-columns: 190px repeat(3, minmax(0,1fr)); gap:18px; align-items:center;
@@ -211,7 +211,7 @@ TERMINAL_CSS = f"""
   .feed {{display:grid; grid-template-columns:62px 1fr; gap:12px; padding:9px 0; border-top:1px solid #262624;}}
   .feed .tm {{font-family: ui-monospace, Menlo, monospace; color:{config.TEXT_MUTED}; font-size:0.8rem;}}
   .feed a {{color:{config.TEXT}; text-decoration:none;}} .feed a:hover {{text-decoration:underline;}}
-  .scn {{background:{config.SURFACE}; border:1px solid #2b2b29; border-radius:12px; padding:14px 16px; margin-bottom:12px;}}
+  .scn {{background:{config.SURFACE}; border:1px solid #2b2b29; border-radius:12px; padding:16px; margin-bottom:12px;}}
   .scn h5 {{margin:0 0 6px; font-size:1rem;}}
   .tipbox {{background:#2a78d614; border:1px solid #2a78d640; border-radius:8px; padding:8px 12px; font-size:0.86rem;
             margin-top:6px;}}
@@ -220,7 +220,7 @@ TERMINAL_CSS = f"""
           border-top:1px solid #262624; font-size:0.86rem; font-variant-numeric:tabular-nums;}}
   .crow .sub {{color:{config.TEXT_MUTED}; font-size:0.7rem; display:block;}} .crow .v {{text-align:right; font-weight:600;}}
   .prob {{display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,2fr) 56px; gap:10px; align-items:center;
-          padding:6px 0; border-top:1px solid #262624; font-size:0.88rem; font-variant-numeric:tabular-nums;}}
+          padding:8px 0; border-top:1px solid #262624; font-size:0.88rem; font-variant-numeric:tabular-nums;}}
   .prob .track {{height:8px; background:#262624; border-radius:4px; overflow:hidden;}}
   .prob .fill {{height:8px; border-radius:4px;}}
 </style>
@@ -275,8 +275,8 @@ def feed_pill(demo: bool) -> str:
             if level == "live" else "Yahoo Finance quotes can lag by up to ~15 minutes for some exchanges. Add free "
             "Alpaca or Finnhub keys (see README) for real-time US equity/ETF prices." if level == "delayed"
             else "Demo mode: simulated ticks.")
-    return (f"<span class='pill' title='{tip_}' style='margin-left:10px;background:{col}22;color:{col};"
-            f"border:1px solid {col}55'>{'●' if level == 'live' else '◐'} {label}</span>")
+    return (f"<span title='{tip_}' style='margin-left:12px;font-size:.78rem;color:{config.TEXT_MUTED}'>"
+            f"<span style='color:{col}'>●</span> {label}</span>")
 
 
 def kpi(k: str, v: str, s: str = "", color: str = "") -> str:
@@ -286,7 +286,7 @@ def kpi(k: str, v: str, s: str = "", color: str = "") -> str:
 
 def kpi_row(items: list[str], cols: int | None = None) -> None:
     n = cols or len(items)
-    st.markdown(f"<div class='grid' style='grid-template-columns:repeat({n},minmax(0,1fr)); margin-bottom:14px'>"
+    st.markdown(f"<div class='grid' style='grid-template-columns:repeat({n},minmax(0,1fr)); margin-bottom:16px'>"
                 f"{''.join(items)}</div>", unsafe_allow_html=True)
 
 
@@ -351,7 +351,7 @@ def explain(slug: str, expanded: bool = False) -> None:
     p = learn.PAGES.get(slug)
     if not p:
         return
-    with st.expander("📘 How to read this page", expanded=expanded):
+    with st.expander(":material/menu_book: How to read this page", expanded=expanded):
         st.markdown(p["what"])
         a, b = st.columns(2)
         with a:
@@ -375,4 +375,4 @@ def cached_badge(warnings: list[str], where=st) -> None:
 
 def tip(text: str) -> None:
     """One-line contextual hint under a chart or table."""
-    st.markdown(f"<div class='tipline'>💡 {text}</div>", unsafe_allow_html=True)
+    st.markdown(f"<div class='tipline'>{text}</div>", unsafe_allow_html=True)

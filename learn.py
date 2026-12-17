@@ -51,8 +51,8 @@ PAGES = {
                      "nowcast says Y, my stop is Z.\"",
     },
     "briefing": {
-        "what": "Your morning routine on one screen: what happened overnight, the five headlines that matter, the "
-                "biggest movers to check at the close, then every desk (rates, FX, equities, commodities, credit, vol).",
+        "what": "Your morning routine in seven steps: market mood, what's on deck, the five headlines that matter, the five "
+                "biggest movers, rates and credit, every desk, then a trade idea and a script to practice out loud.",
         "read": ["**Green/red** = up/down on the day. For yields, up = bond prices DOWN.",
                  "**bp (basis point)** = 0.01%. The 10Y moving 8bp in a day is a big move; 2bp is noise.",
                  "**DXY** is the dollar vs six majors (57% euro). DXY up = dollar strong = usually pressure on gold, "

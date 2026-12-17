@@ -1,7 +1,6 @@
 """Macro Terminal - Streamlit front-end.
 
     python -m streamlit run app.py              # live data
-    python -m streamlit run app.py -- --demo    # synthetic data (offline)
 """
 from __future__ import annotations
 
@@ -13,7 +12,7 @@ import streamlit as st
 
 import config
 
-st.set_page_config(page_title=config.APP_NAME, page_icon="📈", layout="wide")
+st.set_page_config(page_title=config.APP_NAME, page_icon=":material/monitoring:", layout="wide")
 
 from ui import inject_css, inject_terminal_css, ticker_tape  # noqa: E402
 from analytics import narrative  # noqa: E402
@@ -26,26 +25,20 @@ inject_css()
 inject_terminal_css()
 
 with st.sidebar:
-    st.markdown(f"<div style='font-size:1.15rem;font-weight:700;letter-spacing:.22em;margin:4px 0 2px'>"
-                f"{config.APP_NAME.upper()}</div>", unsafe_allow_html=True)
-    mode = st.radio("Mode", navmap.MODES, horizontal=True, key="mode",
-                    index=navmap.MODES.index(st.session_state.get("mode", navmap.saved_mode(config.DEFAULT_MODE))),
-                    on_change=lambda: navmap.save_mode(st.session_state["mode"]),
-                    help="Desk View = the market terminal only (use this in demos). Study Mode adds Today, Game Plan, "
-                         "Interview Prep and Learn.")
-    demo = st.toggle("Demo mode (synthetic data)", key="demo",
-                     value=st.session_state.get("demo", "--demo" in sys.argv or os.environ.get("DESK_DEMO") == "1"))
+    st.markdown(f"<div style='font-size:1.15rem;font-weight:600;letter-spacing:.01em;margin:4px 0 2px'>"
+                f"{config.APP_NAME}</div>", unsafe_allow_html=True)
+    demo = "--demo" in sys.argv or os.environ.get("DESK_DEMO") == "1"   # offline test hook only, no UI switch
     explain_mode = st.toggle("Explain mode", key="explain_mode",
                              help="Click anything on any page for a plain-English explanation. Shortcut: hold "
                                   "Option (Alt) and click - no need to switch this on.")
-    st.caption("💡 Hold **⌥ Option** and click anything to have it explained.")
+    st.caption(":material/lightbulb: Hold **⌥ Option** and click anything to have it explained.")
     tour_on = st.toggle("🎧 Audio tour", key="tour", value=st.session_state.get("tour", False),
                         help="A narrated, click-through walkthrough of the whole terminal. A player appears bottom-right: "
                              "press Play and it opens each page, highlights what it's talking about, and explains it "
                              "out loud. Live updates pause while it's on.")
     live = st.toggle("Live updates", key="live", value=st.session_state.get("live", True),
                      help="Market pages refresh on their own; numbers flash green when they tick up, red when they "
-                          "tick down. Pages where you type (Today, Game Plan, Interview Prep, Learn) never auto-refresh.")
+                          "tick down.")
     if live:
         st.select_slider("Refresh every (seconds)", [15, 30, 60, 120], key="live_secs",
                          value=st.session_state.get("live_secs", config.LIVE_DEFAULT_SECONDS))
@@ -60,7 +53,7 @@ def page(module, title: str, icon: str, slug: str, default: bool = False):
 
 
 PAGES = {g: [page(importlib.import_module(f"views.{m}"), t, i, u, default=(u == "briefing")) for m, t, i, u in items]
-         for g, items in navmap.visible(mode).items()}
+         for g, items in navmap.GROUPS.items()}
 
 try:
     nav = st.navigation(PAGES, expanded=True)

@@ -15,10 +15,6 @@ EPISODES = [
     {"id": "welcome", "title": "0 · Welcome: how the terminal is laid out", "steps": [
         S("briefing", "", "Welcome to your Macro Terminal tour. I'll walk you through every page, one thing at a time, "
           "in plain English. Use the buttons to pause, go back, or skip ahead whenever you want."),
-        S("briefing", "Mode", "Up here is the mode switch. Desk View is the market terminal - that's what you show in "
-          "an interview. Study Mode adds your prep pages: Today, Game Plan, Interview Prep and Learn.", where="sidebar"),
-        S("briefing", "Demo mode", "Demo mode swaps real data for made-up data, so everything works offline. Leave it "
-          "off for real markets.", where="sidebar"),
         S("briefing", "Explain mode", "Explain mode is your safety net. Hold the Option key and click anything - a "
           "number, a chart, a label - and a box pops up explaining what it is and why it matters.", where="sidebar"),
         S("briefing", "Live updates", "Live updates refresh the market pages on their own. Numbers flash green when "
@@ -31,21 +27,20 @@ EPISODES = [
     {"id": "briefing", "title": "1 · Morning Briefing", "steps": [
         S("briefing", "", "The Morning Briefing is your first stop each day. It answers one question: what happened "
           "overnight, and what's the mood of the market?"),
-        S("briefing", "NEXT CATALYST", "This top row is the headline view. The first box gives today's date and the "
-          "overall risk tone - risk-on means investors are buying risky things like stocks; risk-off means they're "
-          "running to safety. Next to it is the next big scheduled event, like a jobs report or a Fed meeting."),
+        S("briefing", "css:.hero.mood", "Step one is the market mood. Risk-on means investors are buying riskier things "
+          "like stocks. Risk-off means they're moving to safety. The labels show how each signal votes, and the tiles "
+          "below show overnight markets, then the US."),
+        S("briefing", "NEXT CATALYST", "Step two is what's on deck: the next big scheduled events, like a jobs report, "
+          "inflation data or a Fed meeting, and how far away each one is."),
+        S("briefing", "Top 5 headlines", "Step three is the news. These five slots cover macro, a single stock, flow, "
+          "a sector and a wildcard. Read each one from left to right: the headline, why it matters, and what to watch."),
+        S("briefing", "css:.mv", "Step four is the five biggest movers. The shading runs back to yesterday's close, "
+          "so you can see the size of the move. Next to the price is why it may be moving and how strong the "
+          "evidence is. Click read more to see the sources."),
         S("briefing", "Inflation (CPI YoY)", "Inflation shows how fast prices are rising compared with a year ago. "
           "The Fed wants about two percent. Above that, the Fed stays tough; below, it can relax."),
         S("briefing", "2s10s curve", "The 2s10s curve is the 10-year Treasury yield minus the 2-year. When it's "
           "negative - called inverted - markets expect the Fed to cut later because the economy will slow."),
-        S("briefing", "HY OAS", "This row is credit. HY OAS is how much extra interest risky companies pay to "
-          "borrow compared with the US government. When that gap widens, investors are getting nervous - and "
-          "credit usually gets nervous before stocks do."),
-        S("briefing", "IG OAS", "IG is the same idea for safe, investment-grade companies, and CCC is the riskiest "
-          "junk bonds. Each box tells you if the spread is high or low versus its own history - that's the z-score "
-          "and percentile."),
-        S("briefing", "HYG / LQD", "HYG divided by LQD compares a junk-bond fund with a safe-bond fund. It trades all "
-          "day, so it's your live read on credit. Rising means investors are comfortable taking risk."),
         S("briefing", "10Y real yield", "This row is about interest rates after inflation. The real yield is what "
           "you earn on a 10-year bond after inflation. When it rises, money gets tighter - that's bad for gold and "
           "for fast-growing tech stocks."),
@@ -54,13 +49,21 @@ EPISODES = [
         S("briefing", "10Y move, 1 month", "This box splits last month's move in the 10-year yield into those two "
           "parts, so you can say 'yields rose because of real rates' or 'because of inflation fears'. Those are "
           "different stories with different trades."),
-        S("briefing", "Top 5 headlines", "Below are the five headlines most likely to move markets, and the five "
-          "biggest movers to check again at the close."),
+        S("briefing", "HY OAS", "This row is credit. HY OAS is how much extra interest risky companies pay to "
+          "borrow compared with the US government. When that gap widens, investors are getting nervous - and "
+          "credit usually gets nervous before stocks do."),
+        S("briefing", "IG OAS", "IG is the same idea for safe, investment-grade companies, and CCC is the riskiest "
+          "junk bonds. Each box tells you if the spread is high or low versus its own history - that's the z-score "
+          "and percentile."),
+        S("briefing", "HYG / LQD", "HYG divided by LQD compares a junk-bond fund with a safe-bond fund. It trades all "
+          "day, so it's your live read on credit. Rising means investors are comfortable taking risk."),
         S("briefing", "Inflation & rates", "Then the desk cards. Read them left to right as one story: rates set the "
           "tone, currencies pass it along, and stocks and commodities react."),
         S("briefing", "Credit", "Each card shows the level, the move, and a tiny chart of the last month. If two "
           "cards disagree - say stocks up but credit spreads wider - one market is wrong, and that's where trade "
           "ideas come from."),
+        S("briefing", "css:.opp", "The last step is the top trade idea, if one clears the confidence bar. It comes "
+          "last so you can test it against everything you've just read."),
         S("briefing", "Read-aloud briefing script", "This box writes the whole briefing as a script you can read out "
           "loud. It's great practice for the 'walk me through the markets' interview question."),
         S("briefing", "Catalysts", "Now the second tab: Catalysts and calendar.", tab="Catalysts"),
@@ -267,59 +270,8 @@ EPISODES = [
           "dollar trades open at the same time are really one bet, not ten."),
         S("performance", "Luck check", "The luck check asks: could a coin-flipper have done this well? Below 0.05 "
           "suggests real skill. Being able to explain this in an interview really stands out."),
-    ]},
-    {"id": "today", "title": "13 · Today (Study Mode)", "steps": [
-        S("today", "", "Now your prep pages. Today is your daily driver - start here every morning after the "
-          "Briefing."),
-        S("today", "Streak", "These boxes track your habits: your streak, today's routine, how accurate your market "
-          "calls are, an interview readiness score, and the days left before you leave for baseball."),
-        S("today", "Daily routine", "Tick off the daily routine as you go. Small daily reps beat cramming."),
-        S("today", "Morning numbers quiz", "The morning numbers quiz asks you to recall key market levels from "
-          "memory. Interviewers love asking 'where's the 10-year?'"),
-        S("today", "60-second market wrap", "The 60-second wrap. Press start and talk through the markets out loud "
-          "in one minute: stocks, rates, the dollar, credit, commodities, and the biggest catalyst. Then reveal the "
-          "real numbers and grade yourself."),
-        S("today", "My market calls", "My market calls: pitch a real trade with all four parts - catalyst, "
-          "expression, invalidation and key risk. The app grades it automatically against real prices."),
-        S("today", "Data release predictions", "Predict whether upcoming data will beat or miss, and it gets "
-          "scored when the number comes out."),
-        S("today", "Week in review", "Every Friday, write what mattered this week and download your review."),
-    ]},
-    {"id": "plan", "title": "14 · Game Plan", "steps": [
-        S("plan", "", "Game Plan is your thirteen-week roadmap to a sales and trading seat before March first."),
-        S("plan", "Readiness by area", "Readiness by area shows where you're strong and where to focus next."),
-        S("plan", "13-week plan", "Each week has a theme - the Fed, inflation, currencies, options - with tasks to "
-          "tick off.", tab="13-week plan"),
-        S("plan", "Networking", "The networking tracker keeps your contacts and follow-ups in one place.",
-          tab="Networking tracker"),
-        S("plan", "Backup", "And this is where you back up all your progress to a file.", tab="13-week plan"),
-    ]},
-    {"id": "interview", "title": "15 · Interview Prep", "steps": [
-        S("interview", "", "Interview Prep drills the four things sales and trading interviews test: fit, market "
-          "knowledge, technical understanding and quick math."),
-        S("interview", "Question bank", "The question bank puts the questions you haven't practiced, or scored low "
-          "on, first. Answer out loud, then compare with the model answer.", tab="Question bank"),
-        S("interview", "Check my chain", "Chain reactions: a scenario like 'hot inflation plus weak spending' - and "
-          "you call what happens to the yield curve, the yen, credit, gold and stocks. The skill is explaining the "
-          "because.", tab="Chain reactions"),
-        S("interview", "Start a new drill", "Mental math: trader-style arithmetic against the clock.",
-          tab="Mental math"),
-        S("interview", "Start from a live opportunity", "The pitch builder turns a live trade idea into a pitch you "
-          "can practice.", tab="Pitch builder"),
-        S("interview", "Start a new mock", "And the mock interview: six questions across every category, like a "
-          "mini superday.", tab="Mock interview"),
-    ]},
-    {"id": "learn", "title": "16 · Learn", "steps": [
-        S("learn", "", "Last stop: Learn - your library for everything you don't know yet."),
-        S("learn", "Tune your feed", "For You suggests podcasts and videos and learns from your ratings - finish "
-          "something you enjoyed, and it finds more like it.", tab="For You"),
-        S("learn", "Search a term", "The glossary explains every piece of jargon in the terminal. Search any word.",
-          tab="Glossary"),
-        S("learn", "Before the open", "The daily routine is a simple schedule for building the habit.",
-          tab="Daily routine"),
-        S("learn", "Page", "Page guides collect every 'How to read this page' box in one place.", tab="Page guides"),
-        S("learn", "", "That's the whole terminal. Replay any episode from the player whenever you need a refresher. "
-          "And remember: hold Option and click anything to have it explained. Good luck - go get that seat."),
+        S("performance", "", "That's the whole terminal. Replay any episode from the player whenever you need a "
+          "refresher. And remember: hold Option and click anything to have it explained."),
     ]},
 ]
 

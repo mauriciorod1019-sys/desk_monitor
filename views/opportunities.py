@@ -21,7 +21,7 @@ def render(demo: bool) -> None:
 
     if sigs:
         best = sigs[0]
-        st.markdown(f"<div style='font-size:.72rem;letter-spacing:.1em;color:{config.TEXT_MUTED}'>⚡ TOP TRADE IDEA</div>",
+        st.markdown(f"<div style='font-size:.72rem;letter-spacing:.1em;color:{config.TEXT_MUTED}'>Top trade idea</div>",
                     unsafe_allow_html=True)
         st.markdown(opp_card(best), unsafe_allow_html=True)
 

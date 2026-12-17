@@ -193,7 +193,7 @@ def render(demo: bool) -> None:
         shock, meta = cor.rate_shock_study(rets[[t for t in tickers if t in rets] + ([config.RATES_TICKER] if config.RATES_TICKER not in tickers else [])])
         summary["shock"] = (shock, meta)
         if shock.empty:
-            st.warning("^TNX data unavailable - rate-shock study skipped.", icon="⚠️")
+            st.warning("^TNX data unavailable - rate-shock study skipped.", icon=":material/warning:")
         else:
             m = st.columns(4)
             m[0].metric("Yield-up shock days", meta["n_up"])

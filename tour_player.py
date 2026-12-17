@@ -1,7 +1,7 @@
 """Floating audio-tour player, injected into the app page (like the click-to-explain inspector).
 
-It lives on the parent document, so it survives page switches and reruns. For each step it: opens the right page
-(switching to Study Mode if needed), clicks the right tab, finds and highlights the element, scrolls to it, and
+It lives on the parent document, so it survives page switches and reruns. For each step it: opens the right page,
+clicks the right tab, finds and highlights the element, scrolls to it, and
 reads the line aloud with the browser's built-in voice (speechSynthesis - on a Mac that's the system voices).
 """
 from __future__ import annotations
@@ -100,10 +100,6 @@ JS = r"""
   async function goPage(slug, tok) {
     if (curSlug() === slug) return true;
     let a = navLink(slug);
-    if (!a && ['today', 'plan', 'interview', 'learn'].includes(slug)) {     // prep pages live in Study Mode
-      clickText(side(), 'Study Mode');
-      for (let k = 0; k < 40 && !a; k++) { await sleep(250); if (tok !== S.token) return false; a = navLink(slug); }
-    }
     if (!a) return false;
     const h0 = clean((main().querySelector('h1') || {}).innerText);
     a.click();
