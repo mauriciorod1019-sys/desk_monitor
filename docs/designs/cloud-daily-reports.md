@@ -20,7 +20,7 @@ Each report is emailed to you and also saved as a dated entry in a Notion "Marke
 When the cloud tasks are confirmed working, the local tasks are turned off so you don't get duplicates.
 
 ## Report contents
-Both reports open with a **numbers block** taken from `jarvis_export.py briefing` and `snapshot`. It covers:
+Both reports open with a **numbers block** taken from `briefing_snapshot.py briefing` and `snapshot`. It covers:
 - Market mood
 - Breadth
 - Overnight moves and futures
@@ -62,7 +62,7 @@ API keys: `secrets.toml` stays off GitHub. Any key the cloud run needs (for exam
 
 ## Build steps
 1. Commit and push the current code, after you OK it.
-2. Add sector, factor and rotation data to `jarvis_export.py`, with tests.
+2. Add sector, factor and rotation data to `briefing_snapshot.py`, with tests.
 3. Create the Notion Market Journal database.
 4. Create the two cloud tasks and do one test run of each.
 5. Turn off the old local tasks.
