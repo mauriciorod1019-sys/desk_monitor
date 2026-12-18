@@ -33,9 +33,10 @@ from analytics import briefing as br  # noqa: E402
 from analytics import mood as md  # noqa: E402
 from analytics import rotation as rot  # noqa: E402
 
-UP, DN, MUTED, TEXT, SURF = config.UP_COLOR, config.DOWN_COLOR, config.TEXT_MUTED, config.TEXT, config.SURFACE
-LABEL_COLOR = {"risk-on": UP, "risk-off": DN, "neutral": MUTED, "WATCH": "#fab219"}
-TONE_COLOR = {"Risk-on": UP, "Risk-off": DN, "Mixed": "#fab219"}
+# Email palette: light, because Gmail drops dark backgrounds but keeps light text.
+UP, DN, MUTED, TEXT, SURF = "#0a7a3d", "#c62828", "#5f5e59", "#1a1a18", "#ffffff"
+LABEL_COLOR = {"risk-on": UP, "risk-off": DN, "neutral": MUTED, "WATCH": "#b26a00"}
+TONE_COLOR = {"Risk-on": UP, "Risk-off": DN, "Mixed": "#b26a00"}
 DESK_ORDER = ["Rates", "Credit", "US equities", "Volatility", "FX", "Commodities", "Asia", "Europe"]
 
 
@@ -145,19 +146,19 @@ def _chg_color(txt: str) -> str:
 
 def _h(n: int, title: str, q: str) -> str:
     return (f"<tr><td style='padding:22px 0 8px'><table cellpadding='0' cellspacing='0'><tr>"
-            f"<td style='width:30px;height:30px;background:#262624;border-radius:8px;color:{MUTED};font-weight:600;"
+            f"<td style='width:30px;height:30px;background:#e4e3de;border-radius:8px;color:{MUTED};font-weight:600;"
             f"text-align:center;font-size:14px'>{n}</td><td style='padding-left:10px'>"
             f"<div style='font-size:17px;font-weight:600;color:{TEXT}'>{title}</div>"
             f"<div style='font-size:12px;color:{MUTED}'>{q}</div></td></tr></table></td></tr>")
 
 
-def _card(inner: str, accent: str = "#262624") -> str:
-    return (f"<div style='background:#131312;border:1px solid #262624;border-left:2px solid {accent};"
+def _card(inner: str, accent: str = "#e4e3de") -> str:
+    return (f"<div style='background:#ffffff;border:1px solid #e4e3de;border-left:2px solid {accent};"
             f"border-radius:10px;padding:12px 14px;margin:6px 0'>{inner}</div>")
 
 
 def _pill(txt: str, color: str) -> str:
-    return (f"<span style='font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#262624;"
+    return (f"<span style='font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#e4e3de;"
             f"color:{color};white-space:nowrap'>{_e(txt)}</span>")
 
 
@@ -196,12 +197,12 @@ def render(s: dict, label: str = "Open") -> str:
             f"<div style='font-size:18px;font-weight:600;color:{TEXT};margin:2px 0'>{_e(g['level'])}</div>"
             f"<div style='font-size:12px;color:{TEXT}'>{_e(g['d1_label'])} <b style='color:{_chg_color(g['d1'])}'>{_e(g['d1'])}</b>"
             f" · 1W <b style='color:{_chg_color(g['w1'])}'>{_e(g['w1'])}</b>"
-            + (" · <span style='color:#fab219'>bounce/reversal</span>" if g["reversal"] else "") + "</div>"
+            + (" · <span style='color:#b26a00'>bounce/reversal</span>" if g["reversal"] else "") + "</div>"
             f"<div style='font-size:12px;color:{TEXT};margin-top:5px;line-height:1.4'>{_e(g['why'])}</div>"
             + (f"<div style='font-size:11px;color:{MUTED};margin-top:3px'>{_e(g['note'])}</div>" if g["note"] else "")))
     out.append("<tr><td>" + _card(
         f"<div style='font-size:15px;font-weight:600;color:{TEXT};line-height:1.4;padding-bottom:10px;"
-        f"border-bottom:1px solid #2b2b29;margin-bottom:10px'>{_e(m['read'])}</div>"
+        f"border-bottom:1px solid #e4e3de;margin-bottom:10px'>{_e(m['read'])}</div>"
         f"<div style='font-size:26px;font-weight:600;color:{tone_c}'>{_e(m['label'])}</div>"
         f"<div style='font-size:12px;color:{MUTED}'>{c['risk-on']} risk-on, {c['risk-off']} risk-off, {c['neutral']} "
         f"neutral and {c['WATCH']} watch, out of {m['total']} signals. Rates don't count toward the overall label.</div>"
@@ -224,11 +225,11 @@ def render(s: dict, label: str = "Open") -> str:
             _card(f"<div style='font-weight:600;color:{TEXT};font-size:13px'>Nasdaq vs S&amp;P</div>{_pill(b['tech'], MUTED)}"
                   f"<div style='font-size:12px;color:{TEXT};margin-top:6px'>{_e(b['reads']['Nasdaq vs S&P'])}</div>{bars('QQQ', 'SPY')}"
                   f"<div style='font-size:11px;color:{MUTED}'>QQQ minus SPY today: {b['tech_gap']:+.2f} pts</div>")]
-        out.append(f"<tr><td><div style='font-size:11px;letter-spacing:.08em;color:#8a8984;margin:12px 0 4px'>BREADTH · "
+        out.append(f"<tr><td><div style='font-size:11px;letter-spacing:.08em;color:#5f5e59;margin:12px 0 4px'>BREADTH · "
                    f"through {b['through']}</div>{_grid(cells, 3)}</td></tr>")
-    out.append(f"<tr><td><div style='font-size:11px;letter-spacing:.08em;color:#8a8984;margin:12px 0 4px'>OVERNIGHT</div>"
+    out.append(f"<tr><td><div style='font-size:11px;letter-spacing:.08em;color:#5f5e59;margin:12px 0 4px'>OVERNIGHT</div>"
                f"{_grid([_tile(t) for t in s['overnight']], 3)}"
-               f"<div style='font-size:11px;letter-spacing:.08em;color:#8a8984;margin:12px 0 4px'>US · FUTURES, 10Y, "
+               f"<div style='font-size:11px;letter-spacing:.08em;color:#5f5e59;margin:12px 0 4px'>US · FUTURES, 10Y, "
                f"DOLLAR, VIX</div>{_grid([_tile(t) for t in s['us']], 3)}</td></tr>")
 
     # 2 on deck
@@ -236,7 +237,7 @@ def render(s: dict, label: str = "Open") -> str:
     out.append("<tr><td>" + _grid([_card(f"<div style='font-size:12px;color:{MUTED}'>{'Next catalyst' if i == 0 else 'Then'}</div>"
                                          f"<div style='font-size:15px;font-weight:600;color:{TEXT}'>{_e(e['event'])}</div>"
                                          f"<div style='font-size:12px;color:{MUTED}'>{_e(e['when'])}</div>",
-                                         "#3987e5" if i == 0 else "#262624")
+                                         "#1f5fbf" if i == 0 else "#e4e3de")
                                    for i, e in enumerate(s["on_deck"])], 3) + "</td></tr>")
 
     # 3 headlines
@@ -306,8 +307,8 @@ def render(s: dict, label: str = "Open") -> str:
     if s["warnings"]:
         out.append(f"<tr><td style='padding-top:14px;font-size:11px;color:{MUTED}'>Data notes: "
                    + " · ".join(_e(w) for w in s["warnings"]) + "</td></tr>")
-    return (f"<!DOCTYPE html><html><body style='margin:0;background:#0e0e0d'>"
-            f"<table width='100%' cellpadding='0' cellspacing='0' style='background:#0e0e0d'><tr><td align='center'>"
+    return (f"<!DOCTYPE html><html><body style='margin:0;background:#f4f4f1'>"
+            f"<table width='100%' cellpadding='0' cellspacing='0' style='background:#f4f4f1'><tr><td align='center'>"
             f"<table width='100%' cellpadding='0' cellspacing='0' style='max-width:760px;padding:16px;font-family:"
             f"-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:{TEXT}'>{''.join(out)}</table>"
             f"</td></tr></table></body></html>")
@@ -315,8 +316,8 @@ def render(s: dict, label: str = "Open") -> str:
 
 def analysis_block(text_html: str, title: str = "Analysis") -> str:
     """Wrap written analysis (simple HTML: <p>, <ul>, <b>) in the terminal's card style."""
-    return _card(f"<div style='font-size:11px;letter-spacing:.08em;color:#8a8984;margin-bottom:6px'>{_e(title.upper())}</div>"
-                 f"<div style='font-size:13px;line-height:1.5;color:{TEXT}'>{text_html}</div>", "#3987e5")
+    return _card(f"<div style='font-size:11px;letter-spacing:.08em;color:#5f5e59;margin-bottom:6px'>{_e(title.upper())}</div>"
+                 f"<div style='font-size:13px;line-height:1.5;color:{TEXT}'>{text_html}</div>", "#1f5fbf")
 
 
 def main() -> int:
