@@ -56,7 +56,7 @@ def collect() -> dict:
     fred_keys += [fb for fb, kind in config.FALLBACKS.values() if kind.startswith("fred")] + ["DGS10", "DGS2"]
     b_px = dl.fetch_daily_ohlcv(tuple(dict.fromkeys(px_keys + list(config.SECTOR_ETFS) + list(rot.TICKERS)
                                                     + list(md.BREADTH))), period="3mo")
-    b_fred = dl.fetch_fred(tuple(fred_keys + list(config.INFLATION_SERIES)))
+    b_fred = dl.fetch_fred(tuple(fred_keys + list(config.INFLATION_IDS)))
     px, fred = b_px.data or {}, b_fred.data or {}
     quotes = br.desk_quotes(px, fred)
     tone, infl, sectors = br.risk_tone(quotes), br.inflation(fred), br.sector_moves(px)

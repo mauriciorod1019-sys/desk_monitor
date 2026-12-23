@@ -174,16 +174,17 @@ def curve_note(c: dict | None) -> str:
 
 
 def inflation(fred: dict[str, pd.Series]) -> list[dict]:
-    """Year-over-year and month-over-month % change for monthly CPI index series."""
+    """The reported CPI rates: year-over-year from the unadjusted index, month-over-month from the adjusted one."""
     out = []
-    for sid, label in config.INFLATION_SERIES.items():
-        s = fred.get(sid)
+    for label, (unadjusted, adjusted) in config.INFLATION_SERIES.items():
+        s, sa = fred.get(unadjusted), fred.get(adjusted)
         if s is None or len(s.dropna()) < 13:
             continue
-        yoy, mom = macro.transform(s, "yoy"), macro.transform(s, "mom")
+        yoy = macro.transform(s, "yoy")
+        mom = macro.transform(sa, "mom") if sa is not None and len(sa.dropna()) > 2 else pd.Series(dtype=float)
         month = yoy.index[-1]
         before = yoy[pd.PeriodIndex(yoy.index, freq="M") == pd.Period(month, "M") - 1]
-        out.append({"label": label, "month": month, "yoy": float(yoy.iloc[-1]), "mom": float(mom.iloc[-1]),
+        out.append({"label": label, "month": month, "yoy": float(yoy.iloc[-1]), "mom": float(mom.get(month, np.nan)),
                     "yoy_prev": float(before.iloc[-1]) if len(before) else np.nan})
     return out
 

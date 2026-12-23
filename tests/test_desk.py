@@ -59,7 +59,7 @@ def test_briefing():
     old = {"title": "B", "publisher": "AP", "link": "https://y", "providerPublishTime": 1795000000}
     a, b = dl._norm_news(new), dl._norm_news(old)
     assert a["publisher"] == "Reuters" and a["link"] == "https://x" and b["publisher"] == "AP" and pd.notna(b["time"])
-    fred = dl.fetch_fred(("CPIAUCSL", "DGS2", "BAMLH0A0HYM2"), demo=True).data
+    fred = dl.fetch_fred(("CPIAUCNS", "CPIAUCSL", "DGS2", "BAMLH0A0HYM2"), demo=True).data
     assert len(br.inflation(fred)) == 1
     px = dl.fetch_daily_ohlcv(("ES=F", "^VIX", "HG=F", "USDJPY=X", "^TNX"), period="3mo", demo=True).data
     tone = br.risk_tone(br.desk_quotes(px, fred))

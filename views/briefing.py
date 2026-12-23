@@ -447,7 +447,7 @@ def _morning(demo: bool) -> None:
     fred_keys = [k for rows in config.BRIEFING_DESKS.values() for k, _, kind, _ in rows if kind.startswith("fred")]
     fred_keys += [fb for fb, kind in config.FALLBACKS.values() if kind.startswith("fred")] + ["DGS10", "DGS2"]
     b_px = dl.fetch_daily_ohlcv(tuple(dict.fromkeys(px_keys + list(config.SECTOR_ETFS))), period="3mo", demo=demo)
-    b_fred = dl.fetch_fred(tuple(fred_keys + list(config.INFLATION_SERIES)), demo=demo)
+    b_fred = dl.fetch_fred(tuple(fred_keys + list(config.INFLATION_IDS)), demo=demo)
     quotes = br.desk_quotes(b_px.data or {}, b_fred.data or {})
     infl = br.inflation(b_fred.data or {})
     tone = br.risk_tone(quotes)

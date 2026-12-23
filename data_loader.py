@@ -342,7 +342,7 @@ def fred_age_warning(sid: str, s: pd.Series | None, today: pd.Timestamp | None =
     s = s.dropna()
     freq = macro._freq(s)
     limit = config.MAX_FRED_AGE_DAYS.get(freq)
-    if limit is None or (freq == "M" and sid not in config.INFLATION_SERIES):
+    if limit is None or (freq == "M" and sid not in config.INFLATION_IDS):
         return None
     age = ((today or pd.Timestamp.today()).normalize() - s.index[-1]).days
     return f"FRED {sid}: latest value is from {s.index[-1]:%b %d, %Y} ({age} days old)." if age > limit else None

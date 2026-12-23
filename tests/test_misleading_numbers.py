@@ -103,7 +103,7 @@ def test_yoy_matches_calendar_months_when_one_is_missing():
     y, want = macro.transform(cpi, "yoy"), (1.003 ** 12 - 1) * 100
     assert np.isnan(y[D("2026-10-01")]) and np.isnan(y[D("2025-10-01")] if D("2025-10-01") in y else np.nan)
     assert abs(y[D("2026-09-01")] - want) < 1e-9 and abs(y[D("2026-11-01")] - want) < 1e-9
-    x = br.inflation({"CPIAUCSL": cpi})[0]
+    x = br.inflation({"CPIAUCNS": cpi, "CPIAUCSL": cpi})[0]
     assert abs(x["yoy"] - want) < 1e-9 and "n/a" in br.prior_text(x)
     assert macro.indicator(cpi, "yoy")["prev_note"] == " (Sep 2026)"
 
@@ -180,3 +180,12 @@ def test_labels_no_change_dates_and_headings():
     assert "today" not in text and "on Dec 21" in text
     from test_snapshot_render import SNAP
     assert "Market Close" in bs.render(SNAP, "Close") and "Open Briefing" in bs.render(SNAP, "Open")
+
+
+def test_cpi_yearly_rate_is_unadjusted_and_monthly_is_adjusted():
+    idx = pd.date_range("2025-01-01", periods=14, freq="MS")
+    raw, sa = pd.Series(100.0, index=idx), pd.Series(200.0, index=idx)
+    raw.iloc[-1], sa.iloc[-1] = 103.4, 200.4
+    x = br.inflation({"CPIAUCNS": raw, "CPIAUCSL": sa})[0]
+    assert round(x["yoy"], 1) == 3.4 and round(x["mom"], 1) == 0.2
+    assert np.isnan(br.inflation({"CPIAUCNS": raw})[0]["mom"])          # adjusted index missing: n/a, not a wrong number

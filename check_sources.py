@@ -132,7 +132,7 @@ check("FRED: single-series probe", fred_probe)
 def fred():
     ids = sorted({s for v in config.INDICATORS.values() for s, *_ in v} | set(config.REAL_YIELDS)
                  | set(config.GLOBAL_10Y.values()) | {"DGS2", "T10YIE", "BAMLH0A0HYM2", "BAMLC0A0CM", "EFFR",
-                                                      "CPIAUCSL", "CPILFESL", "ECBDFR", "DFEDTARU"})
+                                                      *config.INFLATION_IDS, "ECBDFR", "DFEDTARU"})
     r = dl.fetch_fred(tuple(ids))
     got = r.data or {}
     stale = [s for s, x in got.items() if (pd.Timestamp.today() - x.index[-1]).days > 200]

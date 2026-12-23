@@ -227,6 +227,7 @@ def _fi_block() -> dict[str, pd.Series]:
 
 
 def fred_series(sid: str) -> pd.Series:
+    sid = {"CPIAUCNS": "CPIAUCSL", "CPILFENS": "CPILFESL"}.get(sid, sid)          # demo CPI has no seasonal pattern
     rng = np.random.default_rng(_seed(sid))
     if sid in ("CPIAUCSL", "CPILFESL"):
         idx = pd.date_range(end=pd.Timestamp.today() - pd.DateOffset(months=1), periods=30, freq="MS")

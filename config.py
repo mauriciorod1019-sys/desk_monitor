@@ -121,7 +121,10 @@ BRIEFING_DESKS: dict[str, list[tuple[str, str, str, int]]] = {
         ("BTC-USD", "Bitcoin", "price", 0),
     ],
 }
-INFLATION_SERIES = {"CPIAUCSL": "CPI", "CPILFESL": "Core CPI"}   # FRED, monthly index levels
+# FRED monthly index levels: label -> (unadjusted, seasonally adjusted). The reported yearly rate uses the first and the
+# monthly change the second; mixing them puts the yearly rate off by a tenth in some months.
+INFLATION_SERIES = {"CPI": ("CPIAUCNS", "CPIAUCSL"), "Core CPI": ("CPILFENS", "CPILFESL")}
+INFLATION_IDS = tuple(s for pair in INFLATION_SERIES.values() for s in pair)
 SECTOR_ETFS = {"XLK": "Tech", "XLC": "Comm", "XLY": "Disc", "XLF": "Fins", "XLI": "Indus", "XLV": "Health",
                "XLP": "Staples", "XLE": "Energy", "XLB": "Materials", "XLRE": "Real Est", "XLU": "Utilities"}
 NEWS_TICKERS = ["^GSPC", "SPY", "^TNX", "DX-Y.NYB", "CL=F", "GC=F", "XBI"]
@@ -264,7 +267,7 @@ REGIONS = {
 # --- Macro indicators from FRED: (series, name, transform, unit, category)
 #     transform: yoy | mom | level | diff | diff_k (change in thousands)
 INDICATORS = {
-    "US": [("CPIAUCSL", "CPI YoY", "yoy", "%", "Inflation"), ("CPILFESL", "Core CPI YoY", "yoy", "%", "Inflation"),
+    "US": [("CPIAUCNS", "CPI YoY", "yoy", "%", "Inflation"), ("CPILFENS", "Core CPI YoY", "yoy", "%", "Inflation"),
            ("CPIAUCSL", "CPI MoM", "mom", "%", "Inflation"), ("PCEPILFE", "Core PCE YoY", "yoy", "%", "Inflation"),
            ("PPIFIS", "PPI final demand YoY", "yoy", "%", "Inflation"), ("UNRATE", "Unemployment rate", "level", "%", "Employment"),
            ("PAYEMS", "Nonfarm payrolls", "diff", "K", "Employment"), ("ICSA", "Initial jobless claims", "level_k", "K", "Employment"),
