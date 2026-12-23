@@ -254,7 +254,7 @@ EPISODES = [
         S("opportunities", "Open trades", "On the right, every open trade marked to the latest price, and a form to "
           "log your own calls. They get scored exactly like the engine's."),
     ]},
-    {"id": "performance", "title": "12 · Performance", "steps": [
+    {"id": "performance", "title": "12 · Performance & Idea Lab", "steps": [
         S("performance", "", "Performance is the honest scorecard. Every call is tracked to its target, its stop, or "
           "ten trading days - wins and losses alike."),
         S("performance", "Directional accuracy", "Directional accuracy is how often a call ended up moving the right "
@@ -270,7 +270,11 @@ EPISODES = [
           "dollar trades open at the same time are really one bet, not ten."),
         S("performance", "Luck check", "The luck check asks: could a coin-flipper have done this well? Below 0.05 "
           "suggests real skill. Being able to explain this in an interview really stands out."),
-        S("performance", "", "That's the whole terminal. Replay any episode from the player whenever you need a "
+        S("ideas", "", "Last stop, the Idea Lab. Write a market idea, lock it, and see how it did on past US data "
+          "releases. Locked ideas can't be edited or deleted, so the failures stay in the log too."),
+        S("ideas", "Why should this work?", "Write your reason before you see the result. A pass means worth watching, "
+          "not trade it. And every idea you try on the same release raises the bar for all of them."),
+        S("ideas", "", "That's the whole terminal. Replay any episode from the player whenever you need a "
           "refresher. And remember: hold Option and click anything to have it explained."),
     ]},
 ]

@@ -241,6 +241,17 @@ PAGES = {
         "research": ["Group results by factor: which factor actually adds edge? Drop the ones that don't."],
         "interview": "\"Expectancy is +0.3R over 60 trades - the edge comes mostly from trend in FX.\"",
     },
+    "ideas": {
+        "what": "Write a market idea, lock it, then see how it did on past US data releases. Every idea stays in the log.",
+        "read": ["**Pass** needs all four checks. It means worth watching, not trade it.",
+                 "**Fail** means not shown. With about 40 events, an idea that truly works 60% of the time is missed more often than it's found.",
+                 "**Luck** is how often shuffling the same trades across the same releases does at least as well.",
+                 "**The reaction** is the jump from the prior close to the 9:30 open. Nobody could trade it knowing the number."],
+        "watch": ["Each idea on a release raises the bar for all of them, so an early Pass can turn into a Fail.",
+                  "Results since locking are the most honest: those releases hadn't happened when you wrote the idea."],
+        "research": ["Before you lock an idea, write down what would prove your reasoning wrong."],
+        "interview": "",
+    },
     "predictions": {
         "what": "Real-money prediction markets (Kalshi, a CFTC-regulated exchange) on the Fed, CPI, payrolls and "
                 "unemployment, next to what fed funds futures imply.",

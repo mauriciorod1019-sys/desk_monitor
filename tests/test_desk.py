@@ -107,7 +107,7 @@ def test_navigation():
     slugs = [u for g in navmap.GROUPS.values() for *_, u in g]
     assert len(slugs) == len(set(slugs)) and not {"events", "roc", "seasonality", "map", "predictions",
                                                   "today", "plan", "interview", "learn"} & set(slugs)
-    assert len(slugs) <= 12                                             # consolidated terminal
+    assert len(slugs) <= 13                                             # consolidated terminal
     for g in navmap.GROUPS.values():
         for m, *_ in g:
             assert hasattr(importlib.import_module(f"views.{m}"), "render"), m
@@ -210,7 +210,7 @@ def test_roc_setup_logic():
 def test_all_pages_render():
     from streamlit.testing.v1 import AppTest
     pages = ["briefing", "events", "worldmap", "pilot", "rates", "indicators", "seasonality", "bonds", "fxstrength",
-             "cot", "roc", "technicals", "ratesfed", "fxhub", "desk", "opportunities", "performance", "predictions", "nowcasts"]
+             "cot", "roc", "technicals", "ratesfed", "fxhub", "desk", "opportunities", "performance", "idealab", "predictions", "nowcasts"]
 
     def app(p):
         import sys

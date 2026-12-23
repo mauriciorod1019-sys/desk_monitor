@@ -19,7 +19,7 @@ Always launch with `python -m streamlit` so the project's own Streamlit runs, no
 
 ## Pages
 
-**Desk View (12 pages)**
+**Desk View (13 pages)**
 
 | Section | Page | What it does | Source |
 |---|---|---|---|
@@ -35,6 +35,7 @@ Always launch with `python -m streamlit` so the project's own Streamlit runs, no
 | Desk Tools | **Vol · Regime · Execution** | Implied vs realized moves, **3-state Mahalanobis regime** (Risk-On / Transitional / Risk-Off), correlation regimes, block execution with **square-root impact + intraday U-shape adjustment** | Yahoo, FRED |
 | Trade Ideas | **Trade Ideas** | Engine setups pitched as institutional ideas: catalyst, variant view, expression, entry / target / invalidation, R/R, key cross-asset risk | all |
 | Trade Ideas | **Performance** | Scored journal + **Brier score & calibration chart, expectancy vs break-even, effective sample size (N_eff) and an N_eff-adjusted luck check** | journal |
+| Trade Ideas | **Idea Lab** | Write a market idea, lock it, test it on past US data releases; every idea stays in the log | Kalshi odds, first-published FRED data, Yahoo |
 
 ## Methodology
 
@@ -129,7 +130,7 @@ terminal's own numbers, with dates; nothing is sent anywhere and there is no API
 
 - The first load takes about a minute in the background and a new page about 20 seconds; answers then start within about 5.
 - Ollama keeps recent chats on this Mac's disk for up to 24 hours (`~/Library/Caches/ollama`, about 400 MB each).
-- It can't see charts or tables, or your numbers on Trade Ideas and Performance. A "Check this" note flags numbers it can't support.
+- It can't see charts or tables, or your numbers on Trade Ideas, Performance and Idea Lab. A "Check this" note flags numbers it can't support.
 - It remembers the last 4 exchanges, clears when you change page, and pauses live updates while it's on.
 - After changing the model or rules, rerun `python tests/ask_eval.py` (`--set first` for the other 20) and grade the answers.
 

@@ -21,7 +21,7 @@ PAGE_NAMES = {"briefing": "Morning Briefing", "events": "Events", "worldmap": "W
               "rates": "Interest Rates", "indicators": "Indicators", "nowcasts": "Nowcasts & Stress",
               "predictions": "Prediction Markets", "seasonality": "Seasonality", "bonds": "Bonds",
               "fx": "Currency Strength", "cot": "COT Positioning", "roc": "Trend Reset (ROC)",
-              "desk": "Vol · Regime · Execution", "opportunities": "Trade Ideas", "technicals": "Technicals & Seasonality", "performance": "Performance",
+              "desk": "Vol · Regime · Execution", "opportunities": "Trade Ideas", "technicals": "Technicals & Seasonality", "performance": "Performance", "ideas": "Idea Lab",
               "learn": "Learn & Glossary", "today": "Today", "plan": "Game Plan", "interview": "Interview Prep"}
 URL_TO_SLUG = {"map": "worldmap", "": "briefing"}
 # merged pages: the tab you clicked inside decides which page's explanations apply

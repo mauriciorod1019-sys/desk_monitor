@@ -293,6 +293,15 @@ RELEASES = {
     "HOUST": ("Housing starts (K)", "08:30:00", "level"),
 }
 
+# --- Idea Lab (analytics/idea_lab.py): name -> (FRED series, Kalshi series, smallest step in the number, Kalshi units per 1)
+IDEA_RELEASES = {"Payrolls": ("PAYEMS", "KXPAYROLLS", 1.0, 1000.0), "CPI (yearly rate)": ("CPIAUCNS", "KXCPIYOY", 0.1, 1.0),
+                 "Unemployment rate": ("UNRATE", "KXU3", 0.1, 1.0), "GDP growth": ("A191RL1Q225SBEA", "KXGDP", 0.1, 1.0)}
+IDEA_MARKETS = {"SHY": "1-3 year Treasuries (falls when the 2-year yield rises)", "IEF": "7-10 year Treasuries (falls when yields rise)",
+                "TLT": "20+ year Treasuries (falls when yields rise)", "SPY": "S&P 500", "UUP": "US dollar", "GLD": "Gold"}
+IDEA_MIN_EVENTS = 30
+IDEA_LUCK = 0.05                # shared across every idea tried on the same release
+IDEA_COST_PCT = 0.02            # round trip, % of price
+
 # --- Bonds
 US_CURVE = [("^IRX", "3M"), ("2YY=F", "2Y"), ("^FVX", "5Y"), ("10Y=F", "10Y"), ("^TYX", "30Y")]
 REAL_YIELDS = {"DFII5": "5Y real (TIPS)", "DFII10": "10Y real (TIPS)"}
@@ -456,7 +465,7 @@ YOUTUBE_API_KEY = ""
 # --- Live mode: market pages refresh themselves; numbers flash green (up) / red (down) when they change.
 LIVE_DEFAULT_SECONDS = 30                # 15 / 30 / 60 - faster = more Yahoo requests (it can rate-limit)
 LIVE_MAX_TICKERS = 150                   # cap on how many tickers get live quotes in one request
-LIVE_EXCLUDE_PAGES: list[str] = []   # slugs that should never auto-refresh
+LIVE_EXCLUDE_PAGES: list[str] = ["ideas"]   # slugs that should never auto-refresh
 
 # --- Ask the terminal: local AI tutor in the sidebar, through Ollama on this Mac (no key, no cost).
 #     Changing the model? Rerun: python tests/ask_eval.py --model NAME   (pass mark 18 of 20)

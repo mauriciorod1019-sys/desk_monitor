@@ -14,5 +14,6 @@ GROUPS: dict[str, list[tuple[str, str, str, str]]] = {
                 ("technicals", "Technicals & Seasonality", ":material/trending_up:", "technicals")],
     "Desk Tools": [("desk", "Vol · Regime · Execution", ":material/tune:", "desk")],
     "Trade Ideas": [("opportunities", "Trade Ideas", ":material/my_location:", "opportunities"),
-                    ("performance", "Performance", ":material/insights:", "performance")],
+                    ("performance", "Performance", ":material/insights:", "performance"),
+                    ("idealab", "Idea Lab", ":material/science:", "ideas")],
 }

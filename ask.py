@@ -44,7 +44,7 @@ Answer in plain English, under 70 words."""
 ALIAS = {"VIX 3M": "3-month VIX (VIX 3M)", "UST 2Y": "2-year Treasury yield (UST 2Y)", "UST 10Y": "10-year Treasury yield (UST 10Y)",
          "UST 30Y": "30-year Treasury yield (UST 30Y)", "HY spread (est.)": "High-yield (HY) spread",
          "IG spread (est.)": "Investment-grade (IG) spread"}
-PRIVATE_PAGES = {"opportunities", "performance"}        # trade journal: never recorded, never sent
+PRIVATE_PAGES = {"opportunities", "performance", "ideas"}   # your trades and ideas: never recorded, never sent
 MAX_PAGE_NUMBERS = 60
 # term keys that are also everyday words: "a month ago" is not a question about seasonality
 EVERYDAY = {"month", "hit", "miss", "beat", "order", "entry", "impact", "expected", "fair", "stop", "target"}
