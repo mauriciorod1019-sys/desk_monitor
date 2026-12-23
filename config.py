@@ -151,15 +151,49 @@ CNBC_RSS = "https://www.cnbc.com/id/100003114/device/rss/rss.html"
 MOVER_WATCHLIST = ["AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "TSLA", "AVGO", "JPM", "GS", "MS", "BAC",
                    "XOM", "CVX", "UNH", "LLY", "VRTX", "MRNA", "TMO", "BIIB", "AMD", "NFLX", "COST", "WMT"]
 
-# Scheduled US macro releases (from federalreserve.gov / bls.gov, checked Nov 2026; re-check as schedules change)
-MACRO_EVENTS = [
-    ("2026-12-04", "08:30", "Jobs report (Nov)"), ("2026-12-09", "14:00", "FOMC decision"),
-    ("2026-12-10", "08:30", "CPI (Nov)"), ("2027-01-08", "08:30", "Jobs report (Dec)"),
-    ("2027-01-13", "08:30", "CPI (Dec)"), ("2027-01-27", "14:00", "FOMC decision"),
-    ("2027-02-05", "08:30", "Jobs report (Jan)"), ("2027-02-11", "08:30", "CPI (Jan)"),
-    ("2027-03-05", "08:30", "Jobs report (Feb)"), ("2027-03-10", "08:30", "CPI (Feb)"),
-    ("2027-03-17", "14:00", "FOMC decision"),
+# --- Event calendar (read through analytics/econ_calendar.py). Checked Dec 23, 2026 against:
+#     OMB schedule of principal federal economic indicators for 2027 (jobs, CPI, PCE, GDP, retail sales...),
+#     bea.gov, census.gov, federalreserve.gov, oui.doleta.gov (claims) and Treasury's tentative auction schedule.
+# Next check: Treasury posts new auction dates each quarterly refunding (early Feb); OMB posts 2028 by Sep 30, 2027.
+ECON_2026 = [   # (date, ET, name, tier)
+    ("2026-12-04", "08:30", "Jobs report (Nov)", 1), ("2026-12-10", "08:30", "CPI (Nov)", 1),
+    ("2026-12-23", "08:30", "PCE inflation (Nov)", 1), ("2026-12-23", "08:30", "GDP Q3 (3rd est.)", 2),
+    ("2026-12-23", "08:30", "Durable goods (Nov)", 2), ("2026-12-23", "10:00", "New home sales (Nov)", 3),
 ]
+ECON_2027 = [   # (name, ET, tier, months between the data and its release, day of each month Jan-Dec; 0 = none)
+    ("Jobs report", "08:30", 1, 1, [8, 5, 5, 2, 7, 4, 2, 6, 3, 8, 5, 3]),
+    ("CPI", "08:30", 1, 1, [13, 11, 10, 13, 12, 10, 14, 11, 14, 14, 10, 10]),
+    ("PCE inflation", "08:30", 1, 1, [28, 25, 31, 29, 27, 25, 29, 25, 30, 28, 24, 22]),
+    ("GDP", "08:30", 1, 1, [28, 25, 31, 29, 27, 25, 29, 25, 30, 28, 24, 22]),
+    ("PPI", "08:30", 2, 1, [14, 12, 12, 14, 13, 11, 15, 10, 10, 15, 12, 15]),
+    ("Retail sales", "08:30", 2, 1, [15, 17, 16, 16, 14, 16, 16, 16, 16, 15, 16, 15]),
+    ("Employment cost index", "08:30", 2, 1, [29, 0, 0, 30, 0, 0, 30, 0, 0, 29, 0, 0]),
+    ("Durable goods", "08:30", 2, 1, [27, 25, 25, 27, 27, 25, 28, 25, 27, 27, 24, 22]),
+    ("Industrial production", "09:15", 3, 1, [15, 17, 15, 15, 17, 16, 16, 17, 16, 18, 17, 16]),
+    ("Housing starts", "08:30", 3, 1, [20, 18, 17, 20, 18, 17, 20, 17, 21, 19, 17, 16]),
+    ("New home sales", "10:00", 3, 1, [27, 24, 23, 23, 25, 24, 26, 24, 24, 26, 24, 22]),
+    ("Trade balance", "08:30", 3, 2, [7, 4, 9, 6, 5, 9, 7, 5, 8, 6, 4, 7]),
+    ("Factory orders", "10:00", 3, 2, [7, 3, 4, 2, 4, 3, 2, 3, 2, 4, 3, 2]),
+]
+FOMC_DATES = ["2026-12-09", "2027-01-27", "2027-03-17", "2027-04-28", "2027-06-09", "2027-07-28", "2027-09-15",
+              "2027-10-27", "2027-11-17"]                   # decision days
+CLAIMS_MOVED = {"2026-11-26": "2026-11-25", "2026-12-24": "2026-12-23", "2027-11-11": "2027-11-10",
+                "2027-11-25": "2027-11-24"}                 # Thursday -> the day Labor will publish instead
+EARLY_CLOSES = [("2026-12-24", "13:00", "US stocks close early (1 PM; bonds 2 PM)", 2),
+                ("2026-12-31", "14:00", "Bond market closes early (2 PM)", 3),
+                ("2027-11-26", "13:00", "US stocks close early (1 PM; bonds 2 PM)", 2)]
+AUCTION_DATES = [(d, t) for t, days in {                    # tentative until Treasury announces each one
+    "2-Year": ["2026-12-28", "2027-01-25", "2027-02-23", "2027-03-23", "2027-04-26"],
+    "3-Year": ["2027-01-11", "2027-02-09", "2027-03-09", "2027-04-12"],
+    "5-Year": ["2026-12-28", "2027-01-26", "2027-02-24", "2027-03-24", "2027-04-26"],
+    "7-Year": ["2026-12-29", "2027-01-28", "2027-02-25", "2027-03-25", "2027-04-27"],
+    "10-Year": ["2027-01-12", "2027-02-10", "2027-03-10", "2027-04-12"],
+    "20-Year": ["2027-01-20", "2027-02-17", "2027-03-16", "2027-04-21"],
+    "30-Year": ["2027-01-13", "2027-02-11", "2027-03-11", "2027-04-13"],
+    "5-Year TIPS": ["2026-12-23", "2027-04-22"], "10-Year TIPS": ["2027-01-21", "2027-03-18"],
+    "30-Year TIPS": ["2027-02-18"]}.items() for d in days]
+TREASURYDIRECT_ANNOUNCED = "https://www.treasurydirect.gov/TA_WS/securities/announced"
+FED_CALENDAR = "https://www.federalreserve.gov/json/calendar.json"
 # If a primary ticker returns nothing or is older than the fallback, use this source instead: key -> (fallback key, kind)
 FALLBACKS = {"2YY=F": ("DGS2", "fred_yield"), "10Y=F": ("^TNX", "yield")}
 

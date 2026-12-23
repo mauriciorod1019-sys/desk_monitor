@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 
 import config
+from analytics import econ_calendar as ec
 from analytics import macro, sessions
 from analytics.headlines import SLOTS
 
@@ -227,13 +228,9 @@ def risk_tone(quotes: dict[str, list[Quote]]) -> dict:
     return {"label": label, "score": score, "votes": votes}
 
 
-def next_events(today: pd.Timestamp | None = None, n: int = 3) -> list[dict]:
-    today = (today or pd.Timestamp.today()).normalize()
-    ev = [{"date": pd.Timestamp(d), "time": t, "event": e} for d, t, e in config.MACRO_EVENTS]
-    ev = [e for e in ev if e["date"] >= today][:n]
-    for e in ev:
-        e["days"] = (e["date"] - today).days
-    return ev
+def next_events(today: pd.Timestamp | None = None, n: int = 3, extras: list[dict] | None = None) -> list[dict]:
+    """What's on deck from this minute on: anything already released today is left out."""
+    return ec.next_events(today, n, extras)
 
 
 def fmt_level(q: Quote) -> str:

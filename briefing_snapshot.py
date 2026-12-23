@@ -30,6 +30,7 @@ import pandas as pd  # noqa: E402
 import config  # noqa: E402
 import data_loader as dl  # noqa: E402
 from analytics import briefing as br  # noqa: E402
+from analytics import econ_calendar as ec  # noqa: E402
 from analytics import mood as md  # noqa: E402
 from analytics import rotation as rot  # noqa: E402
 
@@ -89,7 +90,12 @@ def collect() -> dict:
     us = [t for t in map(tile, vb.SNAPSHOT[3:]) if t]
 
     # 2. On deck, 3. headlines, 4. movers
-    events = [{"event": e["event"], "when": f"{e['date']:%a %b %d}, {e['time']} ET"} for e in br.next_events()]
+    b_cal = dl.fetch_announced_events()
+    events = [{"event": e["event"], "when": f"{e['date']:%a %b %d}, {e['time']} ET"}
+              for e in br.next_events(extras=b_cal.data)]
+    agenda = [{"day": f"{d['date']:%a %b %d}",
+               "items": [f"{i['time']} {i['event']}{' (tentative)' if i['tentative'] else ''}" for i in d["items"]]}
+              for d in ec.agenda(extras=b_cal.data)]
     from analytics import headlines as hl
     b_news, b_movers = dl.fetch_headline_pool(), dl.fetch_movers(5)
     b_why = dl.fetch_mover_evidence(tuple((x["symbol"], x.get("long_name") or x.get("name") or "")
@@ -101,7 +107,7 @@ def collect() -> dict:
     moves = {**{k: q.change for k, q in by_key.items() if q.unit == "%" and np.isfinite(q.change)}, **{t: p for t, _, p in sectors}}
     news = b_news.data or {}
     picks = hl.pick(news.get("stories") or [], pd.Timestamp.now(tz="UTC"), movers_full, news.get("lookup"), moves,
-                    config.MACRO_EVENTS)
+                    ec.recent_releases())
     headlines = [{"slot": hl.SLOTS[p.slot], "title": p.title, "link": p.link, "publisher": p.publisher,
                   "why": p.why, "watch": p.watch} for p in picks if not p.empty]
     movers = []
@@ -129,11 +135,12 @@ def collect() -> dict:
                 "factors": [{"factor": lbl, "spread_1d": round(s, 2), "pair": f"{a} − {b2}"} for lbl, s, a, b2 in r["factors"]],
                 "cross_asset": [{"asset": lbl, "1D": round(p, 2)} for lbl, p in r["cross"]]}
     warns = list(dict.fromkeys(b_px.warnings + b_fred.warnings + b_news.warnings + b_movers.warnings
-                               + b_why.warnings + b_ins.warnings))[:10]
+                               + b_why.warnings + b_ins.warnings + b_cal.warnings
+                               + ec.coverage_warnings()))[:10]
     return {"generated": now.isoformat(timespec="seconds"), "generated_label": f"{now:%A, %b %d · %I:%M %p} ET",
             "mood": {"label": tone["label"], "read": m["read"], "counts": counts, "total": len(m["rows"]),
                      "signals": signals},
-            "breadth": breadth, "overnight": overnight, "us": us, "on_deck": events, "headlines": headlines,
+            "breadth": breadth, "overnight": overnight, "us": us, "on_deck": events, "agenda": agenda, "headlines": headlines,
             "movers": movers, "rates_credit": rates_credit, "desks": desks, "rotation": rotation, "warnings": warns}
 
 
@@ -249,6 +256,10 @@ def render(s: dict, label: str = "Open") -> str:
                                          f"<div style='font-size:12px;color:{MUTED}'>{_e(e['when'])}</div>",
                                          "#1f5fbf" if i == 0 else "#e4e3de")
                                    for i, e in enumerate(s["on_deck"])], 3) + "</td></tr>")
+    if s.get("agenda"):                                         # snapshots saved before Dec 23, 2026 don't have one
+        out.append("<tr><td>" + _card(f"<div style='font-size:12px;color:{MUTED};margin-bottom:4px'>Next 7 days (times ET)</div>"
+                                      + "".join(f"<div style='font-size:12px;color:{TEXT};padding:3px 0'><b>{_e(d['day'])}</b> "
+                                                f"{_e('; '.join(d['items']))}</div>" for d in s["agenda"])) + "</td></tr>")
 
     # 3 headlines
     out.append(_h(3, "What's driving markets", "What happened, why does it matter and what should I watch?"))

@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from ui import *  # noqa: F401,F403
 import pipeline
+from analytics import briefing as br
+from analytics import econ_calendar as ec
 from analytics import narrative as nar
 
 FEED_TICKERS = ("^GSPC", "ES=F", "NQ=F", "^TNX", "DX-Y.NYB", "EURUSD=X", "USDJPY=X", "GBPUSD=X", "AUDUSD=X", "GC=F",
@@ -103,8 +105,10 @@ def render(demo: bool, embedded: bool = False) -> None:
         cb, _ = pipeline.cb_table(demo)
         rows = ""
         ev = [(r["next"], f"{r['code']} rate decision", f"{r['rate']:.2f}%") for _, r in cb.iterrows()]
-        ev += [(pd.Timestamp(d), e, t + " ET") for d, t, e in config.MACRO_EVENTS]
-        today = pd.Timestamp.today().normalize()
+        cal = dl.fetch_announced_events(demo=demo)
+        warns += cal.warnings + ec.coverage_warnings()
+        today = ec.now_et().normalize()
+        ev += [(e["date"], e["event"], e["time"] + " ET") for e in br.next_events(n=9, extras=cal.data)]
         for d, name, extra in sorted([e for e in ev if e[0] >= today])[:10]:
             rows += (f"<div class='crow'><div>{name}<span class='sub'>{d:%A} · in {(d - today).days}d</span></div>"
                      f"<div class='v'>{d:%b %d}</div><div class='muted' style='text-align:right'>{extra}</div></div>")

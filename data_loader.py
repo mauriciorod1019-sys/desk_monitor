@@ -776,6 +776,26 @@ def fetch_econ_calendar(days: int = 7, demo: bool = False, back: int = 1) -> Loa
     return LoadResult(df.reset_index(), [])
 
 
+@st.cache_data(ttl=3600, show_spinner=False)
+def fetch_announced_events(demo: bool = False) -> LoadResult:
+    """Auctions Treasury has announced and Fed Board speeches, to add to the schedule in config. -> list of events."""
+    from analytics import econ_calendar as ec
+    if demo:
+        return LoadResult([])
+    import json
+    out, warns = [], []
+    for src, url, params, parse in (
+            ("Treasury auction announcements", config.TREASURYDIRECT_ANNOUNCED, {"format": "json"},
+             lambda r: ec.parse_auctions(r.json())),
+            ("Fed speech calendar", config.FED_CALENDAR, None,
+             lambda r: ec.parse_fed(json.loads(r.content.decode("utf-8-sig"))["events"]))):
+        try:
+            out += parse(_get_retry(url, params, timeout=(5, 15), tries=2))
+        except Exception as e:
+            warns.append(_err(src, e))
+    return LoadResult(out, warns)
+
+
 @st.cache_data(ttl=600, show_spinner="Loading news feed...")
 def fetch_feed(tickers: tuple[str, ...], n: int = 60, demo: bool = False) -> LoadResult:
     """Headlines across many tickers, de-duplicated, newest first, each tagged with the tickers it came from."""

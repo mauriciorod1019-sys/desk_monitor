@@ -6,6 +6,7 @@ from html import escape
 from ui import *  # noqa: F401,F403
 import pipeline
 from analytics import catalysts as cat
+from analytics import econ_calendar as ec
 from analytics import headlines as hl
 from analytics import mood as md
 
@@ -147,7 +148,7 @@ def _with_catalysts(movers: list[dict], evidence: dict, px: dict) -> list[dict]:
         start, end = cat.window(day, max(prevs) if prevs else None)
         ev = evidence.get(m["symbol"], {})
         named = {**m, "long_name": ev.get("name") or m.get("long_name") or m.get("name")}
-        out.append({**m, "session": day, "catalyst": cat.explain(named, ev, start, end, moves, config.MACRO_EVENTS)})
+        out.append({**m, "session": day, "catalyst": cat.explain(named, ev, start, end, moves, ec.recent_releases())})
     return out
 
 
@@ -383,6 +384,16 @@ def _mood(tone: dict, by_key: dict, by_desk: dict, now_et: pd.Timestamp, daily: 
     return r_px.warnings + r_fred.warnings
 
 
+def _agenda(days: list[dict]) -> None:
+    """The full week behind the three tiles, minor releases included."""
+    with st.expander("Next 7 days: every release, auction and early close"):
+        for d in days:
+            st.markdown(f"**{d['date']:%a %b %d}**  \n" + "  \n".join(
+                f"{i['time']} · {i['event']}{' (tentative)' if i['tentative'] else ''}" for i in d["items"]).replace("$", "\\$"))
+        st.caption("Times are ET. Tentative means the agency hasn't confirmed the date or time yet. Not included: consumer "
+                   "sentiment, job openings (JOLTS) and speeches by regional Fed presidents.")
+
+
 def _on_deck(events: list[dict]) -> None:
     """Step 2: the next scheduled macro events, with a countdown."""
     tiles = "".join(kpi("Next catalyst" if i == 0 else "Then", e["event"], f"{e['date']:%a %b %d}, {e['time']} ET · "
@@ -440,7 +451,8 @@ def _morning(demo: bool) -> None:
     quotes = br.desk_quotes(b_px.data or {}, b_fred.data or {})
     infl = br.inflation(b_fred.data or {})
     tone = br.risk_tone(quotes)
-    events = br.next_events()
+    b_cal = dl.fetch_announced_events(demo=demo)
+    events = br.next_events(extras=b_cal.data)
     sectors = br.sector_moves(b_px.data or {})
     by_key = {q.key: q for qs in quotes.values() for q in qs}
     cv = br.curve(quotes, b_fred.data or {})
@@ -451,6 +463,7 @@ def _morning(demo: bool) -> None:
     mood_warn = _mood(tone, by_key, quotes, now_et, b_px.data or {}, b_fred.data or {}, demo)
     _step(2)
     _on_deck(events)
+    _agenda(ec.agenda(extras=b_cal.data))
 
     # Slower news sources load after the first two steps are already on screen.
     _step(3)
@@ -472,7 +485,7 @@ def _morning(demo: bool) -> None:
     moves = {**{k: q.change for k, q in by_key.items() if q.unit == "%" and np.isfinite(q.change)}, **sector_pct}
     news = b_news.data or {}
     picks = hl.pick(news.get("stories") or [], pd.Timestamp.now(tz="UTC"), movers, news.get("lookup"), moves,
-                    config.MACRO_EVENTS)
+                    ec.recent_releases())
     st.markdown(card("Top 5 headlines · what could change trading today",
                      "".join(_slot_row(i, p, by_key, sector_pct) for i, p in enumerate(picks, 1))), unsafe_allow_html=True)
     st.caption("Picked by rules from stories less than 24 hours old. 'Why it matters' is a rule of thumb for that type "
@@ -500,7 +513,7 @@ def _morning(demo: bool) -> None:
     _step(5)
     cr_warn = _rates_credit(infl, cv, b_px.data or {}, demo)
     b_warn = (b_px.warnings + b_fred.warnings + b_news.warnings + b_movers.warnings + b_why.warnings
-              + b_charts.warnings + b_ins.warnings + b_sent.warnings + cr_warn + mood_warn)
+              + b_cal.warnings + ec.coverage_warnings() + b_charts.warnings + b_ins.warnings + b_sent.warnings + cr_warn + mood_warn)
 
     _step(6)
     # --- desk cards

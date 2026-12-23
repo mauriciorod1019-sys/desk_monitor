@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 
 import config
+from analytics import econ_calendar as ec
 
 CCY_BANK = {r[2]: (r[0], r[6]) for r in config.CENTRAL_BANKS}          # "EUR" -> ("ECB", "2026-12-17")
 US_LINKED = {"EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "USDCHF", "NZDUSD", "GOLD", "SILVER", "SP500",
@@ -45,7 +46,7 @@ def catalysts(asset: str, today: pd.Timestamp | None = None, horizon_days: int =
     end = today + pd.Timedelta(days=horizon_days)
     ev = []
     if asset in US_LINKED or asset in ("WTI", "COPPER"):
-        ev += [(pd.Timestamp(d), e) for d, _, e in config.MACRO_EVENTS]
+        ev += [(pd.Timestamp(d), e) for d, _, e in ec.releases(today, end + pd.Timedelta(hours=23), tier=1)]
     for c in _ccys(asset):
         if c in CCY_BANK and c != "USD":
             bank, d = CCY_BANK[c]

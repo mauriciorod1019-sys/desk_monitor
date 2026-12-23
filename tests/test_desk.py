@@ -65,7 +65,7 @@ def test_briefing():
     tone = br.risk_tone(br.desk_quotes(px, fred))
     assert tone["label"] in ("Risk-on", "Risk-off", "Mixed") and len(tone["votes"]) == 5
     txt = br.script(dl.fetch_news(("SPY",), 5, demo=True).data, dl.fetch_movers(5, demo=True).data,
-                    br.desk_quotes(px, fred), br.inflation(fred), tone, br.next_events(pd.Timestamp("2026-11-24")), [])
+                    br.desk_quotes(px, fred), br.inflation(fred), tone, br.next_events(pd.Timestamp("2026-12-04")), [])
     assert "Rates:" in txt and "On deck: Jobs report (Nov)" in txt
 
 
