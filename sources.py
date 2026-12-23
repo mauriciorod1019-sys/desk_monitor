@@ -619,23 +619,25 @@ def parse_tga(payload: dict) -> pd.Series:
 
 def parse_auctions(payload: dict, terms: list[str]) -> pd.DataFrame:
     """auctions_query -> completed coupon auctions for the given original terms, newest first.
-    Columns: term, type, auction_date, issue_date, high_yield, bid_to_cover, offering_bn, indirect_pct, cusip."""
+    Columns: term, type, auction_date, issue_date, high_yield, bid_to_cover, offering_bn, indirect_pct, cusip.
+    auction_date is the day of the sale and has no fallback: record_date is the issue date and the announcement comes
+    days before the result, so either one would misdate it. indirect_pct is the share of competitive awards (the figure
+    desks quote; the Fed's own rollover purchases are left out). TIPS and floating-rate notes are skipped."""
     out = []
     for r in (payload or {}).get("data") or []:
         term = str(r.get("original_security_term") or r.get("security_term") or "")
-        if term not in terms:
+        if term not in terms or "Yes" in (r.get("inflation_index_security"), r.get("floating_rate")):
             continue
         btc = _fd_num(r.get("bid_to_cover_ratio"))
         hy = next((_fd_num(r.get(k)) for k in ("high_yield", "accepted_comp_bid_rate_amt", "high_investment_rate")
                    if pd.notna(_fd_num(r.get(k)))), np.nan)
         if pd.isna(btc) or pd.isna(hy):
             continue                                                    # announced but not yet auctioned
-        ind_acc, tot = _fd_num(r.get("indirect_bidder_accepted")), _fd_num(r.get("total_accepted"))
+        ind_acc, tot = _fd_num(r.get("indirect_bidder_accepted")), _fd_num(r.get("comp_accepted"))
         ind = _fd_num(r.get("indirect_bid_pct_accepted"))
         if pd.isna(ind) and pd.notna(ind_acc) and pd.notna(tot) and tot:
             ind = ind_acc / tot * 100
-        adate = next((d for d in (_fd_date(r.get(k)) for k in ("auction_date", "record_date", "announcement_date"))
-                      if pd.notna(d)), pd.NaT)
+        adate = _fd_date(r.get("auction_date"))
         if pd.isna(adate):
             continue                                                    # undated row: unusable for a scorecard
         out.append({"term": term, "type": r.get("security_type", ""),
@@ -656,6 +658,11 @@ def parse_treasurydirect(payload, terms: list[str]) -> pd.DataFrame:
     for r in rows:
         d = {snake(k): v for k, v in (r or {}).items()}
         d["offering_amt"] = d.get("offering_amount", d.get("offering_amt"))
+        d["auction_date"] = d.get("competitive_auction_close_date")         # its own auctionDate field is always blank
+        d["indirect_bidder_accepted"] = d.get("indirect_bidders_competitive_par_awarded")
+        d["comp_accepted"] = d.get("subtotal_competitive_par_awarded_inside_of_offering_amount")
+        if d.get("inflation_protected") == "Yes" or d.get("type") == "TIPS":
+            d["inflation_index_security"] = "Yes"
         conv.append(d)
     return parse_auctions({"data": conv}, terms)
 

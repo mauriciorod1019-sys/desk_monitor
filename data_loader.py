@@ -1395,7 +1395,7 @@ def fetch_auctions(days: int = 400, demo: bool = False) -> LoadResult:
         if stale:
             warns.append(f"Auction data looks stale for {', '.join(stale)} (newest result over 45 days old) - "
                          "the 2Y/5Y sell monthly, 10Y/30Y monthly incl. reopenings.")
-    return _guarded("treasury_auctions", df, warns, sources.validate_auctions)
+    return _guarded("treasury_auctions_by_sale_date", df, warns, sources.validate_auctions)
 
 
 # --------------------------------------------------------------------------- BIS REER, EIA

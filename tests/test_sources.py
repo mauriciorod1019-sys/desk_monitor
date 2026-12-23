@@ -537,8 +537,8 @@ def test_v7_plumbing_parsers_analytics_and_demo():
     au = src.parse_auctions({"data": [
         {"record_date": "2026-11-24", "auction_date": "2026-11-24", "issue_date": "2026-11-30", "security_type": "Note",
          "security_term": "2-Year", "high_yield": "3.851", "bid_to_cover_ratio": "2.61", "offering_amt": "69000000000",
-         "indirect_bidder_accepted": "45000000000", "total_accepted": "69000000000", "cusip": "X1"},
-        {"record_date": "2026-11-13", "security_type": "Bond", "security_term": "29-Year 9-Month",
+         "indirect_bidder_accepted": "45000000000", "comp_accepted": "69000000000", "cusip": "X1"},
+        {"record_date": "2026-11-16", "auction_date": "2026-11-12", "security_type": "Bond", "security_term": "29-Year 9-Month",
          "original_security_term": "30-Year", "accepted_comp_bid_rate_amt": "4.781", "bid_to_cover_ratio": "2.38"},
         {"record_date": "2026-12-01", "security_type": "Note", "security_term": "10-Year",
          "high_yield": "null", "bid_to_cover_ratio": "null"}]}, ["2-Year", "5-Year", "10-Year", "30-Year"])
@@ -546,17 +546,18 @@ def test_v7_plumbing_parsers_analytics_and_demo():
     assert abs(au.loc[0, "indirect_pct"] - 45 / 69 * 100) < 1e-9 and au.loc[1, "high_yield"] == 4.781
     td = src.parse_treasurydirect([
         {"cusip": "91282CPA3", "securityType": "Note", "securityTerm": "2-Year", "originalSecurityTerm": "2-Year",
-         "auctionDate": "2026-11-24T00:00:00", "issueDate": "2026-11-30T00:00:00", "highYield": "4.790",
-         "bidToCoverRatio": "2.580000", "offeringAmount": "69000000000", "indirectBidderAccepted": "41400000000",
-         "totalAccepted": "69000000000"},
+         "auctionDate": None, "announcementDate": "2026-11-19T00:00:00",
+         "competitiveAuctionCloseDate": "2026-11-24T00:00:00", "issueDate": "2026-11-30T00:00:00", "highYield": "4.790",
+         "bidToCoverRatio": "2.580000", "offeringAmount": "69000000000", "indirectBiddersCompetitiveParAwarded": "41400000000",
+         "subtotalCompetitiveParAwardedInsideOfOfferingAmount": "69000000000", "grandTotalParAwarded": "80000000000"},
         {"securityType": "Note", "securityTerm": "9-Year 10-Month", "originalSecurityTerm": "10-Year",
-         "auctionDate": "2026-12-09T00:00:00", "highYield": "", "bidToCoverRatio": ""}],    # announced, not yet held
+         "competitiveAuctionCloseDate": "2026-12-09T00:00:00", "highYield": "", "bidToCoverRatio": ""}],    # announced, not yet held
         ["2-Year", "10-Year"])
     assert len(td) == 1 and td.loc[0, "high_yield"] == 4.79 and td.loc[0, "auction_date"] == pd.Timestamp("2026-11-24")
     assert abs(td.loc[0, "indirect_pct"] - 60.0) < 1e-9 and td.loc[0, "offering_bn"] == 69
     nd = src.parse_auctions({"data": [{"security_term": "2-Year", "auction_date": "null", "record_date": "null",
                                        "high_yield": "4.1", "bid_to_cover_ratio": "2.5"},
-                                      {"security_term": "2-Year", "auction_date": "null", "record_date": "2026-11-24",
+                                      {"security_term": "2-Year", "auction_date": "2026-11-24", "record_date": "2026-11-30",
                                        "high_yield": "4.2", "bid_to_cover_ratio": "2.6"}]}, ["2-Year"])
     assert len(nd) == 1 and nd.loc[0, "auction_date"] == pd.Timestamp("2026-11-24")
     assert len(lq.auction_scorecard(pd.concat([nd, nd.assign(auction_date=pd.NaT)]))) == 1
