@@ -11,6 +11,7 @@ pip install -r requirements.txt
 python -m streamlit run app.py              # live data
 python check_sources.py                     # checks every live data source and prints a pass/fail report
 python kalshi_history.py                    # saves Kalshi odds history to data/kalshi.db; rerun any time to add new days
+python release_history.py                   # saves US data as first published to data/releases.db (free FRED key)
 python -m pytest tests/                     # offline test suite (pip install -r requirements-dev.txt)
 ```
 

@@ -279,6 +279,17 @@ INDICATORS = {
     "AU": [("LRUNTTTTAUM156S", "Unemployment rate", "level", "%", "Employment")],
 }
 
+# --- First-published US data (release_history.py): FRED series -> (name, usual release time ET, headline transform)
+RELEASES = {
+    "CPIAUCNS": ("CPI YoY", "08:30:00", "yoy"),             # unadjusted: the year-over-year rate that is reported
+    "CPIAUCSL": ("CPI MoM", "08:30:00", "mom"), "CPILFESL": ("Core CPI MoM", "08:30:00", "mom"),
+    "PCEPILFE": ("Core PCE YoY", "08:30:00", "yoy"), "PPIFIS": ("PPI final demand MoM", "08:30:00", "mom"),
+    "UNRATE": ("Unemployment rate", "08:30:00", "level"), "PAYEMS": ("Nonfarm payrolls (K)", "08:30:00", "diff"),
+    "ICSA": ("Initial jobless claims (K)", "08:30:00", "level_k"), "A191RL1Q225SBEA": ("Real GDP (q/q ann.)", "08:30:00", "level"),
+    "RSAFS": ("Retail sales MoM", "08:30:00", "mom"), "INDPRO": ("Industrial production MoM", "09:15:00", "mom"),
+    "HOUST": ("Housing starts (K)", "08:30:00", "level"),
+}
+
 # --- Bonds
 US_CURVE = [("^IRX", "3M"), ("2YY=F", "2Y"), ("^FVX", "5Y"), ("10Y=F", "10Y"), ("^TYX", "30Y")]
 REAL_YIELDS = {"DFII5": "5Y real (TIPS)", "DFII10": "10Y real (TIPS)"}
