@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 
 import config
+from analytics import macro, sessions
 from analytics.headlines import SLOTS
 
 SPARK_DAYS = 22                     # ~1 month of sessions in each sparkline
@@ -29,6 +30,11 @@ class Quote:
     def up(self) -> bool:
         return self.change >= 0
 
+    @property
+    def flat(self) -> bool:
+        """No change at the precision shown, or no valid 1-day change to show."""
+        return not np.isfinite(self.change) or round(self.change, 1 if self.unit == "bp" else 2) == 0
+
 
 def _yield_level(s: pd.Series) -> pd.Series:
     return s / 10 if s.dropna().median() > 20 else s       # old CBOE x10 quoting
@@ -38,6 +44,8 @@ def make_quote(key: str, label: str, kind: str, decimals: int, series: pd.Series
     s = series.dropna()
     if len(s) < 2:
         return None
+    ok = sessions.one_day_ok(series)
+    prev_filled, last_filled = (f"{d:%Y-%m-%d}" in series.attrs.get("filled", ()) for d in s.index[-2:])
     if kind == "yield":
         s = _yield_level(s)
     last, prev = float(s.iloc[-1]), float(s.iloc[-2])
@@ -47,7 +55,11 @@ def make_quote(key: str, label: str, kind: str, decimals: int, series: pd.Series
         change, unit = last - prev, "pts"
     else:
         change, unit = (last / prev - 1) * 100, "%"
-    return Quote(key, label, kind, decimals, last, change, unit, s.index[-1], s.iloc[-SPARK_DAYS:].tolist())
+    note = "price from 5-minute bars" if last_filled else "prior close from 5-minute bars" if prev_filled else ""
+    if not ok:
+        change = float("nan")
+        note = "1-day change unknown: " + ("contract roll" if series.attrs.get("roll_unknown") else "prior close missing")
+    return Quote(key, label, kind, decimals, last, change, unit, s.index[-1], s.iloc[-SPARK_DAYS:].tolist(), note)
 
 
 def nowcast(key: str, official: pd.Series, daily: dict[str, pd.DataFrame]) -> tuple[float, float, pd.Timestamp] | None:
@@ -76,18 +88,39 @@ def _source(key: str, kind: str, daily: dict[str, pd.DataFrame], fred: dict[str,
     return daily[key]["Close"] if key in daily and daily[key]["Close"].dropna().size >= 2 else None
 
 
-def desk_quotes(daily: dict[str, pd.DataFrame], fred: dict[str, pd.Series]) -> dict[str, list[Quote]]:
+def session_ref(quotes: dict[str, list[Quote]]) -> pd.Timestamp | None:
+    """The latest US session with a price. Anything dated before it is from an earlier day."""
+    days = [pd.Timestamp(q.asof).normalize() for d in ("US equities", "Rates", "Commodities") for q in quotes.get(d, [])]
+    return max(days) if days else None
+
+
+def is_old(q: Quote, ref: pd.Timestamp | None) -> bool:
+    return ref is not None and pd.Timestamp(q.asof).normalize() < ref
+
+
+def dated_note(q: Quote) -> str:
+    """The quote's date, plus its source note if it has one."""
+    day = f"{pd.Timestamp(q.asof):%b %d}"
+    return q.note if day in q.note else f"{day} · {q.note}" if q.note else day
+
+
+def desk_quotes(daily: dict[str, pd.DataFrame], fred: dict[str, pd.Series],
+                today: pd.Timestamp | None = None) -> dict[str, list[Quote]]:
+    today = (today or pd.Timestamp.now(tz=sessions.NY).tz_localize(None)).normalize()
     out: dict[str, list[Quote]] = {}
     for desk, rows in config.BRIEFING_DESKS.items():
         qs = []
         for key, label, kind, dec in rows:
             src, note = _source(key, kind, daily, fred), ""
-            if src is None and key in config.FALLBACKS:                 # e.g. yield futures missing
+            if key in config.FALLBACKS:                                 # yield futures: often missing or days old
                 fb_key, fb_kind = config.FALLBACKS[key]
-                src, kind = _source(fb_key, fb_kind, daily, fred), fb_kind
-                note = "fallback: " + ("FRED end-of-day" if fb_kind.startswith("fred") else fb_key)
-            elif key in config.FALLBACKS:
-                note = "futures · live"
+                fb = _source(fb_key, fb_kind, daily, fred)
+                if src is None or (fb is not None and fb.dropna().size >= 2
+                                   and fb.dropna().index[-1] > src.dropna().index[-1]):
+                    src, kind = fb, fb_kind
+                    note = "fallback: " + ("FRED end-of-day" if fb_kind.startswith("fred") else fb_key)
+                else:
+                    note = "futures · live" if src.dropna().index[-1].normalize() >= today else "futures"
             q = make_quote(key, label, kind, dec, src) if src is not None else None
             if q is None:
                 continue
@@ -100,19 +133,21 @@ def desk_quotes(daily: dict[str, pd.DataFrame], fred: dict[str, pd.Series]) -> d
                     q.unit = "bp"
                     q.spark = q.spark + [est]
                     off_txt = f"{official * 100:,.0f} bp" if kind == "fred_spread" else f"{official:.2f}%"
-                    q.note = f"est. live · official {off_txt} ({d0:%b %d})"
+                    etf = daily[config.NOWCASTS[key][0]]["Close"].dropna().index[-1]
+                    q.asof = max(pd.Timestamp(etf), pd.Timestamp(d0))
+                    q.note = f"est. {q.asof:%b %d} · change since official {off_txt} ({d0:%b %d})"
                     q.label = q.label + " (est.)"
             elif kind.startswith("fred"):
                 q.note = f"{note} ({q.asof:%b %d})" if note else f"as of {q.asof:%b %d}"
             else:
-                q.note = note
+                q.note = " · ".join(x for x in (note, q.note) if x)
             qs.append(q)
         out[desk] = qs
     return out
 
 
 def curve(quotes: dict[str, list[Quote]], fred: dict[str, pd.Series] | None = None) -> dict | None:
-    """2s10s in bp, never mixing dates. Live 2Y and 10Y if both are from the same day; otherwise FRED's DGS10 minus
+    """2s10s in bp, never mixing dates. The 2Y and 10Y shown if both are from the same day; otherwise FRED's DGS10 minus
     DGS2 on their latest shared date. -> {"bp", "date", "live"}, or None."""
     rates = {q.key: q for q in quotes.get("Rates", [])}
     two, ten = rates.get("2YY=F"), rates.get("10Y=F")
@@ -134,7 +169,7 @@ def curve_2s10s(quotes: dict[str, list[Quote]], fred: dict[str, pd.Series] | Non
 def curve_note(c: dict | None) -> str:
     if c is None:
         return ""
-    return "10Y minus 2Y, live" if c["live"] else f"10Y minus 2Y, FRED {c['date']:%b %d} (latest date with both)"
+    return f"10Y minus 2Y, both {c['date']:%b %d}" if c["live"] else f"10Y minus 2Y, FRED {c['date']:%b %d} (latest date with both)"
 
 
 def inflation(fred: dict[str, pd.Series]) -> list[dict]:
@@ -142,20 +177,30 @@ def inflation(fred: dict[str, pd.Series]) -> list[dict]:
     out = []
     for sid, label in config.INFLATION_SERIES.items():
         s = fred.get(sid)
-        if s is None or len(s) < 13:
+        if s is None or len(s.dropna()) < 13:
             continue
-        out.append({"label": label, "month": s.index[-1], "yoy": (s.iloc[-1] / s.iloc[-13] - 1) * 100,
-                    "mom": (s.iloc[-1] / s.iloc[-2] - 1) * 100, "yoy_prev": (s.iloc[-2] / s.iloc[-14] - 1) * 100
-                    if len(s) >= 14 else np.nan})
+        yoy, mom = macro.transform(s, "yoy"), macro.transform(s, "mom")
+        month = yoy.index[-1]
+        before = yoy[pd.PeriodIndex(yoy.index, freq="M") == pd.Period(month, "M") - 1]
+        out.append({"label": label, "month": month, "yoy": float(yoy.iloc[-1]), "mom": float(mom.iloc[-1]),
+                    "yoy_prev": float(before.iloc[-1]) if len(before) else np.nan})
     return out
+
+
+def pct_or_na(v: float, spec: str = ".1f") -> str:
+    return f"{v:{spec}}%" if np.isfinite(v) else "n/a"
+
+
+def prior_text(x: dict) -> str:
+    """"prior 3.7%", or why there isn't one (a comparison month that was never published)."""
+    return f"prior {x['yoy_prev']:.1f}%" if np.isfinite(x["yoy_prev"]) else "prior n/a (year-ago month missing)"
 
 
 def sector_moves(daily: dict[str, pd.DataFrame]) -> list[tuple[str, str, float]]:
     rows = []
     for t, name in config.SECTOR_ETFS.items():
-        if t in daily and len(daily[t]["Close"].dropna()) >= 2:
-            c = daily[t]["Close"].dropna()
-            rows.append((t, name, (c.iloc[-1] / c.iloc[-2] - 1) * 100))
+        if t in daily and np.isfinite(p := sessions.day_change(daily[t]["Close"])):
+            rows.append((t, name, p))
     return sorted(rows, key=lambda r: -r[2])
 
 
@@ -166,7 +211,7 @@ def risk_tone(quotes: dict[str, list[Quote]]) -> dict:
     votes = []
 
     def vote(key, name, threshold, risk_on_when_up=True):
-        if key not in q:
+        if key not in q or not np.isfinite(q[key].change):       # no valid 1-day change: no vote
             return
         c = q[key].change
         v = 0 if abs(c) < threshold else (1 if (c > 0) == risk_on_when_up else -1)
@@ -200,6 +245,10 @@ def fmt_level(q: Quote) -> str:
 
 
 def fmt_change(q: Quote) -> str:
+    if not np.isfinite(q.change):
+        return "n/a"
+    if q.flat:
+        return {"bp": "• 0.0 bp", "pts": "• 0.00"}.get(q.unit, "• 0.00%")
     arrow = "▲" if q.up else "▼"
     if q.unit == "bp":
         return f"{arrow} {q.change:+.1f} bp"
@@ -209,6 +258,8 @@ def fmt_change(q: Quote) -> str:
 
 
 def _say(q: Quote) -> str:
+    if not np.isfinite(q.change):
+        return f"{q.label} at {fmt_level(q)}, 1-day change not available"
     direction = "up" if q.change > 0 else "down" if q.change < 0 else "flat"
     if q.key in config.NOWCASTS and "est." in q.label:
         name = q.label.replace(" (est.)", "")
@@ -251,7 +302,7 @@ def script(headlines: list, movers: list[dict], quotes: dict[str, list[Quote]], 
             rv = f", on {m['rel_volume']:.1f}x normal volume" if np.isfinite(m.get("rel_volume") or np.nan) else ""
             L.append(f"- {m['symbol']} {'up' if m['pct'] > 0 else 'down'} {abs(m['pct']):.1f}%{rv}.{_why(m.get('catalyst'))}")
     if infl:
-        L.append("\nInflation: " + "; ".join(f"{x['label']} is running {x['yoy']:.1f}% year over year as of "
+        L.append("\nInflation: " + "; ".join(f"{x['label']} is running {pct_or_na(x['yoy'])} year over year as of "
                                              f"{x['month']:%B}" for x in infl) + ".")
     for desk, qs in quotes.items():
         if not qs:

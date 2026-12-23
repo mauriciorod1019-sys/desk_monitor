@@ -85,7 +85,7 @@ def test_nowcasts_and_fallback():
     q = {x.key: x for x in br.desk_quotes({}, fred)["Rates"]}
     assert "2YY=F" in q and "fallback" in q["2YY=F"].note and br.fmt_level(q["2YY=F"]) == "3.95%"
     # 2YY=F present -> live futures
-    q = {x.key: x for x in br.desk_quotes({"2YY=F": px([3.9, 3.92, 3.94, 3.97])}, fred)["Rates"]}
+    q = {x.key: x for x in br.desk_quotes({"2YY=F": px([3.9, 3.92, 3.94, 3.97])}, fred, today=d[-1])["Rates"]}
     assert q["2YY=F"].note == "futures · live" and abs(q["2YY=F"].change - 3.0) < 1e-6
 
 

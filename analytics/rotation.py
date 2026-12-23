@@ -5,6 +5,8 @@ import math
 
 import pandas as pd
 
+from analytics import sessions
+
 # (label, long leg, short leg). Spread = long % change minus short % change.
 FACTOR_PAIRS = [
     ("Growth vs value", "IVW", "IVE"),
@@ -24,6 +26,8 @@ def pct_change(df: pd.DataFrame | None, days: int = 1) -> float:
     """Percent change of the last close vs `days` sessions earlier; NaN if not enough data."""
     if df is None or "Close" not in df or len(df["Close"].dropna()) <= days:
         return math.nan
+    if days == 1:
+        return sessions.day_change(df["Close"])
     c = df["Close"].dropna()
     return float((c.iloc[-1] / c.iloc[-1 - days] - 1) * 100)
 

@@ -110,7 +110,7 @@ def front_straddle(ticker: str, expiry: str, demo: bool):
         return None, r.warnings
     d = r.data
     q = vol.atm_straddle(ticker, d["calls"], d["puts"], d["spot"], expiry)
-    return q, r.warnings + ([] if q else [f"{ticker} {expiry}: no usable ATM quotes (bid/ask and last all zero)."])
+    return q, r.warnings + ([] if q else [f"{ticker} {expiry}: no usable ATM quotes, or this expiry has finished trading."])
 
 
 
@@ -133,10 +133,12 @@ def sparkline(values: list[float], up: bool, w: int = 84, h: int = 24) -> str:
             f"cy='{ys[-1]:.1f}' r='2.4' fill='{col}'/></svg>")
 
 
-def quote_row(q, sub: str = "") -> str:
-    cls = "up" if q.up else "dn"
+def quote_row(q, sub: str = "", old: bool = False) -> str:
+    """One market. `old` fades a row whose price is from an earlier session than the rest of the page."""
+    cls = "muted" if q.flat else "up" if q.up else "dn"
     sub_html = f"<span class='sub'>{sub}</span>" if sub else ""
-    return (f"<div class='brow'><div class='lbl'>{q.label}{sub_html}</div><div>{sparkline(q.spark, q.up)}</div>"
+    fade = " style='opacity:.55'" if old else ""
+    return (f"<div class='brow'{fade}><div class='lbl'>{q.label}{sub_html}</div><div>{sparkline(q.spark, q.up)}</div>"
             f"<div class='lvl'>{br.fmt_level(q)}</div><div class='chg {cls}'>{br.fmt_change(q)}</div></div>")
 
 
@@ -235,16 +237,20 @@ def inject_terminal_css() -> None:
 
 def ticker_tape(demo: bool) -> None:
     res = dl.fetch_daily_ohlcv(tuple(t for t, _ in config.TAPE), period="3mo", demo=demo)
+    from analytics import sessions
+    today = pd.Timestamp.now(tz="America/New_York").tz_localize(None).normalize()
     items = []
     for t, label in config.TAPE:
         df = (res.data or {}).get(t)
         if df is None or df["Close"].dropna().size < 2:
             continue
         c = df["Close"].dropna()
-        last, ch = c.iloc[-1], (c.iloc[-1] / c.iloc[-2] - 1) * 100
+        last, ch = c.iloc[-1], sessions.day_change(df["Close"])
         dec = 4 if last < 10 else 2
-        cls = "up" if ch >= 0 else "dn"
-        items.append(f"<span class='t'>{label}<b>{last:,.{dec}f}</b><span class='{cls}'>{ch:+.2f}%</span></span>")
+        cls = "muted" if pd.isna(ch) or round(ch, 2) == 0 else "up" if ch > 0 else "dn"
+        day = "" if c.index[-1].normalize() >= today else f" <span class='muted'>{c.index[-1]:%b %d}</span>"
+        items.append(f"<span class='t'>{label}<b>{last:,.{dec}f}</b><span class='{cls}'>"
+                     f"{'n/a' if pd.isna(ch) else f'{ch:+.2f}%'}</span>{day}</span>")
     if items:
         html = "".join(items)
         import time

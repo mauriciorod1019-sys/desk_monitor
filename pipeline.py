@@ -15,7 +15,10 @@ COT_ALL = {k: v for g in config.COT_MARKETS.values() for k, v in g.items()}
 def cb_table(demo: bool) -> tuple[pd.DataFrame, list[str]]:
     ids = tuple(f for *_, f in config.CENTRAL_BANKS if f)
     r = dl.fetch_fred(ids, demo=demo)
-    return rates.central_bank_table(r.data or {}), r.warnings
+    cb = rates.central_bank_table(r.data or {})
+    old = cb[cb["outdated"]]
+    return cb, r.warnings + [f"{k.bank}: the {k.rate:.2f}% rate may be out of date. Its {k.next:%b %d} decision has passed; "
+                             "update CENTRAL_BANKS in config.py." for k in old.itertuples()]
 
 
 def fx_strength(demo: bool) -> tuple[pd.DataFrame | None, pd.DataFrame | None, list[str]]:
@@ -96,14 +99,16 @@ def fed_path(demo: bool) -> tuple[pd.DataFrame, float | None, list[str]]:
     px = dl.fetch_daily_ohlcv(tuple(t for t, _ in cons), period="1mo", demo=demo)
     prices = {t: float(df["Close"].dropna().iloc[-1]) for t, df in (px.data or {}).items() if not df["Close"].dropna().empty}
     f = dl.fetch_fred(("EFFR", "DFEDTARU"), demo=demo)
-    effr = None
+    effr, warns = None, []
     if f.data and "EFFR" in f.data:
         effr = float(f.data["EFFR"].dropna().iloc[-1])
     elif f.data and "DFEDTARU" in f.data:
         effr = float(f.data["DFEDTARU"].dropna().iloc[-1]) - 0.12
+        warns = [f"The effective fed funds rate isn't available. Using {effr:.2f}%, estimated from the target range, so hike "
+                 "and cut odds are approximate."]
     if effr is None or not prices:
         return pd.DataFrame(), effr, px.warnings + f.warnings + ["Fed funds futures unavailable - showing 2Y proxy only."]
-    return rates.fed_path(prices, effr), effr, px.warnings + f.warnings
+    return rates.fed_path(prices, effr), effr, px.warnings + f.warnings + warns
 
 
 def closes(demo: bool, tickers: tuple[str, ...], period: str = "3mo") -> tuple[dict[str, pd.Series], list[str]]:

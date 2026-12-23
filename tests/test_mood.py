@@ -132,7 +132,7 @@ def test_2s10s_never_mixes_dates():
     assert br.curve({"Rates": [two, ten]}) is None
     two.asof = pd.Timestamp("2026-12-01")
     c = br.curve({"Rates": [two, ten]}, fred)
-    assert c["live"] and round(c["bp"]) == 36 and br.curve_note(c) == "10Y minus 2Y, live"
+    assert c["live"] and round(c["bp"]) == 36 and br.curve_note(c) == "10Y minus 2Y, both Dec 01"
 
 
 def test_premarket_movers_filters_and_ranks(monkeypatch=None):

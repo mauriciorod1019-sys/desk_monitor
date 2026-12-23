@@ -13,12 +13,12 @@ def render(demo: bool) -> None:
                 "curve inverts - historically a recession signal 12-18 months out.", demo)
     explain("bonds")
     # Each tenor: try sources in order, use the first with enough history (yield futures can return short history)
-    candidates = {"3M": ["^IRX"], "2Y": ["2YY=F", "DGS2"], "5Y": ["^FVX"], "10Y": ["10Y=F", "^TNX", "DGS10"],
+    candidates = {"3M": [config.UST_3M_FRED], "2Y": ["2YY=F", "DGS2"], "5Y": ["^FVX"], "10Y": ["10Y=F", "^TNX", "DGS10"],
                   "30Y": ["^TYX"]}
     yahoo = tuple(dict.fromkeys([t for v in candidates.values() for t in v if not t.startswith("DGS")] + ["GC=F"]
                                 + list(config.CREDIT_ETFS)))
     px = dl.fetch_daily_ohlcv(yahoo, period="2y", demo=demo)
-    fred = dl.fetch_fred(tuple(dict.fromkeys(tuple(config.REAL_YIELDS) + tuple(config.UST_CURVE_FRED.values())
+    fred = dl.fetch_fred(tuple(dict.fromkeys(tuple(config.REAL_YIELDS) + (config.UST_3M_FRED,) + tuple(config.UST_CURVE_FRED.values())
                                             + tuple(config.CREDIT_OAS) + tuple(config.INFLATION_EXPECT)
                                             + tuple(config.GLOBAL_10Y.values()))), demo=demo)
     P, F = px.data or {}, fred.data or {}
@@ -38,19 +38,24 @@ def render(demo: bool) -> None:
     if not curve:
         st.error("No US yield data available.")
         return
-    cdf = pd.DataFrame(curve).sort_index().ffill()
+    cdf = pd.DataFrame(curve).sort_index().dropna()            # only days every maturity has, so no point mixes dates
+    if cdf.empty:
+        st.error("The yield sources have no dates in common.")
+        return
+    both = f"{cdf.index[-1]:%b %d}"
 
     tiles = []
     for lbl in ["2Y", "10Y", "30Y"]:
         if lbl in cdf:
             s = curve[lbl]
             ch = (s.iloc[-1] - s.iloc[-2]) * 100
-            src = {"2YY=F": "futures", "10Y=F": "futures", "DGS2": "FRED cash, 1-day lag", "DGS10": "FRED cash, 1-day lag"}.get(used[lbl], used[lbl])
+            src = {"2YY=F": "futures", "10Y=F": "futures", "DGS2": "FRED cash", "DGS10": "FRED cash"}.get(used[lbl], used[lbl])
+            src += f", {s.index[-1]:%b %d}"
             tiles.append(kpi(f"US {lbl}", f"{s.iloc[-1]:.3f}%", f"{ch:+.1f}bp 1d · {(s.iloc[-1] - s.iloc[-22]) * 100:+.0f}bp 1m · {src}",
                              BULL if ch >= 0 else BEAR))
     if {"2Y", "10Y"} <= set(cdf):
         sp = (cdf["10Y"] - cdf["2Y"]).dropna() * 100
-        tiles.append(kpi("10Y − 2Y", f"{sp.iloc[-1]:+.0f}bp", "inverted" if sp.iloc[-1] < 0 else "positively sloped"))
+        tiles.append(kpi("10Y − 2Y", f"{sp.iloc[-1]:+.0f}bp", ("inverted" if sp.iloc[-1] < 0 else "positively sloped") + f" · both {both}"))
     if "DFII10" in F and F["DFII10"].dropna().size >= 2:
         r = F["DFII10"].dropna()
         tiles.append(kpi("10Y real yield", f"{r.iloc[-1]:.2f}%", f"{(r.iloc[-1] - r.iloc[-2]) * 100:+.1f}bp · as of {r.index[-1]:%b %d}"))
@@ -61,9 +66,10 @@ def render(demo: bool) -> None:
         order = [l for _, l in config.US_CURVE if l in cdf]
         x = order
         fig = go.Figure()
-        for i, (lag, name) in enumerate([(0, "Today"), (5, "1 week ago"), (21, "1 month ago")]):
+        for i, (lag, name) in enumerate([(0, "Latest"), (5, "1 week ago"), (21, "1 month ago")]):
             if len(cdf) > lag:
-                fig.add_trace(go.Scatter(x=x, y=[curve[l].iloc[-1 - lag] for l in x], name=name, mode="lines+markers",
+                name += f" ({cdf.index[-1 - lag]:%b %d})"
+                fig.add_trace(go.Scatter(x=x, y=[cdf[l].iloc[-1 - lag] for l in x], name=name, mode="lines+markers",
                                          line=dict(width=2, color=S[i]), marker=dict(size=8),
                                          hovertemplate="%{x}: %{y:.3f}%<extra>" + name + "</extra>"))
         st.plotly_chart(style(fig, 360, "US Treasury curve", "Maturity", "Yield (%)", "closest"), **WIDE)

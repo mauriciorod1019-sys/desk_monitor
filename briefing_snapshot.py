@@ -61,6 +61,7 @@ def collect() -> dict:
     tone, infl, sectors = br.risk_tone(quotes), br.inflation(fred), br.sector_moves(px)
     by_key = {q.key: q for qs in quotes.values() for q in qs}
     cv = br.curve(quotes, fred)
+    ref = br.session_ref(quotes)
     now = pd.Timestamp.now(tz="America/New_York")
 
     # 1. Market mood: same build as the page
@@ -82,7 +83,8 @@ def collect() -> dict:
     def tile(k):
         q = by_key.get(k)
         return None if q is None else {"label": q.label, "level": br.fmt_level(q), "change": br.fmt_change(q),
-                                       "up": bool(q.up), "asof": f"{pd.Timestamp(q.asof):%b %d}"}
+                                       "up": bool(q.up), "flat": q.flat, "old": br.is_old(q, ref),
+                                       "asof": f"{pd.Timestamp(q.asof):%b %d}", "note": br.dated_note(q)}
     overnight = [t for t in map(tile, vb.SNAPSHOT[:3]) if t]
     us = [t for t in map(tile, vb.SNAPSHOT[3:]) if t]
 
@@ -96,7 +98,7 @@ def collect() -> dict:
     b_ins = dl.fetch_insider_trades(syms)
     movers_full = [{**x, "insiders": (b_ins.data or {}).get(x["symbol"])}
                    for x in vb._with_catalysts(b_movers.data or [], b_why.data or {}, px)]
-    moves = {**{k: q.change for k, q in by_key.items() if q.unit == "%"}, **{t: p for t, _, p in sectors}}
+    moves = {**{k: q.change for k, q in by_key.items() if q.unit == "%" and np.isfinite(q.change)}, **{t: p for t, _, p in sectors}}
     news = b_news.data or {}
     picks = hl.pick(news.get("stories") or [], pd.Timestamp.now(tz="UTC"), movers_full, news.get("lookup"), moves,
                     config.MACRO_EVENTS)
@@ -113,15 +115,16 @@ def collect() -> dict:
 
     # 5. Rates and credit, 6. Desk by desk
     cpi = next((x for x in infl if x["label"] == "CPI"), None)
-    rates_credit = {"cpi": f"{cpi['yoy']:.1f}% ({cpi['month']:%b %Y}, prior {cpi['yoy_prev']:.1f}%)" if cpi else None,
+    rates_credit = {"cpi": f"{br.pct_or_na(cpi['yoy'])} ({cpi['month']:%b %Y}, {br.prior_text(cpi)})" if cpi else None,
                     "curve_2s10s": f"{cv['bp']:+.0f} bp · {br.curve_note(cv)}" if cv else None}
-    desks = {d: [{"label": q.label, "level": br.fmt_level(q), "change": br.fmt_change(q), "up": bool(q.up),
-                  "note": q.note or ""} for q in quotes.get(d, [])] for d in DESK_ORDER if quotes.get(d)}
-    desks.update({d: [{"label": q.label, "level": br.fmt_level(q), "change": br.fmt_change(q), "up": bool(q.up),
-                       "note": q.note or ""} for q in qs] for d, qs in quotes.items() if d not in desks and qs})
+    order = [d for d in DESK_ORDER if quotes.get(d)] + [d for d, qs in quotes.items() if d not in DESK_ORDER and qs]
+    desks = {d: [{"label": q.label, "level": br.fmt_level(q), "change": br.fmt_change(q), "up": bool(q.up), "flat": q.flat,
+                  "old": br.is_old(q, ref), "asof": f"{pd.Timestamp(q.asof):%b %d}", "note": br.dated_note(q)}
+                 for q in quotes[d]] for d in order}
 
     r = rot.rotation(px, config.SECTOR_ETFS)
-    rotation = {"sectors": [{"etf": t, "name": n, "1D": round(d1, 2), "5D": round(d5, 2) if np.isfinite(d5) else None}
+    spy = px["SPY"]["Close"].dropna() if "SPY" in px else None
+    rotation = {"through": f"{spy.index[-1]:%b %d}" if spy is not None and len(spy) else "", "sectors": [{"etf": t, "name": n, "1D": round(d1, 2), "5D": round(d5, 2) if np.isfinite(d5) else None}
                             for t, n, d1, d5 in r["sectors"]],
                 "factors": [{"factor": lbl, "spread_1d": round(s, 2), "pair": f"{a} − {b2}"} for lbl, s, a, b2 in r["factors"]],
                 "cross_asset": [{"asset": lbl, "1D": round(p, 2)} for lbl, p in r["cross"]]}
@@ -170,19 +173,26 @@ def _grid(cells: list[str], cols: int) -> str:
     return f"<table width='100%' cellpadding='0' cellspacing='0'>{rows}</table>"
 
 
+def _dir_color(q: dict) -> str:
+    """Muted when there's no move, or when the number is from an earlier session."""
+    return MUTED if q.get("flat") or q.get("old") else UP if q["up"] else DN
+
+
 def _tile(t: dict) -> str:
     return _card(f"<div style='font-size:12px;color:{MUTED}'>{_e(t['label'])}</div>"
-                 f"<div style='font-size:18px;font-weight:600;color:{TEXT}'>{_e(t['level'])}</div>"
-                 f"<div style='font-size:13px;font-weight:600;color:{UP if t['up'] else DN}'>{_e(t['change'])}</div>")
+                 f"<div style='font-size:18px;font-weight:600;color:{MUTED if t.get('old') else TEXT}'>{_e(t['level'])}</div>"
+                 f"<div style='font-size:13px;font-weight:600;color:{_dir_color(t)}'>{_e(t['change'])}</div>"
+                 f"<div style='font-size:11px;color:{MUTED}'>{_e(t.get('note') or t.get('asof'))}</div>")
 
 
 def render(s: dict, label: str = "Open") -> str:
+    heading = {"Open": "Open Briefing", "Close": "Market Close"}.get(label, "Briefing")
     m = s["mood"]
     tone_c = TONE_COLOR.get(m["label"], MUTED)
     c = m["counts"]
     out = []
     out.append(f"<tr><td style='padding-bottom:6px'><div style='font-size:13px;color:{MUTED}'>Macro Terminal · "
-               f"{_e(label)} snapshot</div><div style='font-size:22px;font-weight:600;color:{TEXT}'>Morning Briefing</div>"
+               f"{_e(label)} snapshot</div><div style='font-size:22px;font-weight:600;color:{TEXT}'>{heading}</div>"
                f"<div style='font-size:12px;color:{MUTED}'>{_e(s['generated_label'])}</div></td></tr>")
     out.append("<tr><td><!--ANALYSIS--></td></tr>")
 
@@ -224,7 +234,7 @@ def render(s: dict, label: str = "Open") -> str:
                   f"<div style='font-size:12px;color:{TEXT};margin-top:6px'>{_e(b['reads']['Small caps'])}</div>{bars('IWM', 'SPY')}"),
             _card(f"<div style='font-weight:600;color:{TEXT};font-size:13px'>Nasdaq vs S&amp;P</div>{_pill(b['tech'], MUTED)}"
                   f"<div style='font-size:12px;color:{TEXT};margin-top:6px'>{_e(b['reads']['Nasdaq vs S&P'])}</div>{bars('QQQ', 'SPY')}"
-                  f"<div style='font-size:11px;color:{MUTED}'>QQQ minus SPY today: {b['tech_gap']:+.2f} pts</div>")]
+                  f"<div style='font-size:11px;color:{MUTED}'>QQQ minus SPY on {b['through']}: {b['tech_gap']:+.2f} pts</div>")]
         out.append(f"<tr><td><div style='font-size:11px;letter-spacing:.08em;color:#5f5e59;margin:12px 0 4px'>BREADTH · "
                    f"through {b['through']}</div>{_grid(cells, 3)}</td></tr>")
     out.append(f"<tr><td><div style='font-size:11px;letter-spacing:.08em;color:#5f5e59;margin:12px 0 4px'>OVERNIGHT</div>"
@@ -277,8 +287,8 @@ def render(s: dict, label: str = "Open") -> str:
     for d, rows in s["desks"].items():
         body = "".join(f"<tr><td style='color:{TEXT};padding:3px 0'>{_e(q['label'])}"
                        + (f"<div style='font-size:10px;color:{MUTED}'>{_e(q['note'])}</div>" if q["note"] else "")
-                       + f"</td><td align='right' style='color:{TEXT}'>{_e(q['level'])}</td>"
-                       f"<td align='right' style='color:{UP if q['up'] else DN};font-weight:600;padding-left:8px'>{_e(q['change'])}</td></tr>"
+                       + f"</td><td align='right' style='color:{MUTED if q.get('old') else TEXT}'>{_e(q['level'])}</td>"
+                       f"<td align='right' style='color:{_dir_color(q)};font-weight:600;padding-left:8px'>{_e(q['change'])}</td></tr>"
                        for q in rows)
         desk_cards.append(_card(f"<div style='font-size:13px;font-weight:600;color:{TEXT};margin-bottom:4px'>{_e(d)}</div>"
                                 f"<table width='100%' style='font-size:12px'>{body}</table>"))
@@ -287,13 +297,13 @@ def render(s: dict, label: str = "Open") -> str:
         chips = " ".join(f"<span style='display:inline-block;margin:2px;font-size:11px;padding:2px 7px;border-radius:6px;"
                          f"background:{(UP if x['1D'] >= 0 else DN)}33;color:{TEXT}'>{_e(x['name'])} {x['1D']:+.1f}%</span>"
                          for x in rot_s)
-        desk_cards.append(_card(f"<div style='font-size:13px;font-weight:600;color:{TEXT};margin-bottom:4px'>US sectors</div>{chips}"))
+        desk_cards.append(_card(f"<div style='font-size:13px;font-weight:600;color:{TEXT};margin-bottom:4px'>US sectors{_e(' · ' + s['rotation']['through'] if s['rotation'].get('through') else '')}</div>{chips}"))
     out.append("<tr><td>" + _grid(desk_cards, 2) + "</td></tr>")
 
     # rotation
     rt = s["rotation"]
     if rt["factors"] or rt["cross_asset"]:
-        out.append(_h(7, "Where money rotated", "Factor spreads and cross-asset moves, 1 day"))
+        out.append(_h(7, "Where money rotated", "Factor spreads and cross-asset moves, 1 day" + (f", through {rt['through']}" if rt.get("through") else "")))
         fac = "".join(f"<tr><td style='color:{TEXT};padding:3px 0'>{_e(f['factor'])}<div style='font-size:10px;color:{MUTED}'>{_e(f['pair'])}</div></td>"
                       f"<td align='right' style='color:{UP if f['spread_1d'] >= 0 else DN};font-weight:600'>{f['spread_1d']:+.2f} pts</td></tr>"
                       for f in rt["factors"])

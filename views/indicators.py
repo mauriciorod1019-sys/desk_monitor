@@ -41,7 +41,7 @@ def render(demo: bool) -> None:
             f"<div style='display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:6px 0'>"
             f"<div><div class='muted' style='font-size:.68rem'>ACTUAL</div><div style='font-size:1.35rem;font-weight:700' "
             f"class='{cls}'>{fmt(x['value'])}</div></div>"
-            f"<div><div class='muted' style='font-size:.68rem'>PREVIOUS</div><div style='font-size:1.05rem'>{fmt(x['prev'])}</div></div>"
+            f"<div><div class='muted' style='font-size:.68rem'>PREVIOUS</div><div style='font-size:1.05rem'>{fmt(x['prev'])}{x['prev_note']}</div></div>"
             f"<div><div class='muted' style='font-size:.68rem'>CHANGE</div><div style='font-size:1.05rem' class='{cls}'>{d:+,.2f}</div></div></div>"
             f"{mini_bars(x['hist'], 300, 46)}"
             f"<div class='muted' style='font-size:.72rem;margin-top:4px'>Period: {macro.period_label(x['period'], x['freq'])}"
@@ -88,7 +88,7 @@ def _dbnomics(region: str, cat: str, demo: bool) -> list[str]:
         cls = "up" if d > 0 else "dn" if d < 0 else "muted"
         col.markdown(f"<div class='bcard'><h4>{name}</h4><div style='display:flex;gap:18px;align-items:baseline'>"
                      f"<span style='font-size:1.35rem;font-weight:700' class='{cls}'>{x['value']:.1f}{unit}</span>"
-                     f"<span class='muted'>prev {x['prev']:.1f}{unit} · {d:+.2f}</span></div>{mini_bars(x['hist'], 300, 46)}"
+                     f"<span class='muted'>prev {x['prev']:.1f}{unit}{x['prev_note']} · {d:+.2f}</span></div>{mini_bars(x['hist'], 300, 46)}"
                      f"<div class='muted' style='font-size:.72rem;margin-top:4px'>{macro.period_label(x['period'], x['freq'])}"
                      f" · {sid}{' · stale' if x['stale'] else ''}</div></div>", unsafe_allow_html=True)
     return res.warnings

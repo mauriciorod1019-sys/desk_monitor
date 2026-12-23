@@ -307,7 +307,7 @@ def _mover_row(m: dict, rank: int = 1) -> str:
             f"<div class='more'>{''.join(more)}</div></details></div>")
 
 
-def _mood(tone: dict, by_key: dict, now_et: pd.Timestamp, daily: dict, fred: dict, demo: bool) -> list[str]:
+def _mood(tone: dict, by_key: dict, by_desk: dict, now_et: pd.Timestamp, daily: dict, fred: dict, demo: bool) -> list[str]:
     """Step 1: a one-line read, the tone, six signals, breadth, then overnight and US markets at a glance.
     Returns any data warnings."""
     r_px = dl.fetch_daily_ohlcv(md.BREADTH, period="3mo", demo=demo)
@@ -363,18 +363,18 @@ def _mood(tone: dict, by_key: dict, now_et: pd.Timestamp, daily: dict, fred: dic
                     f"{bars('IWM', 'SPY')}{dates}</div>"
                     f"<div><div class='row'><div class='nm'>Nasdaq vs S&amp;P</div><i>{b['tech']}</i></div>"
                     f"<div class='why'>{_safe(reads['QQQ'])}</div>{bars('QQQ', 'SPY')}<div class='note'>QQQ minus SPY "
-                    f"today: {b['tech_gap']:+.2f} percentage points</div>{dates}</div></div>", unsafe_allow_html=True)
+                    f"on {b['date']:%b %d}: {b['tech_gap']:+.2f} percentage points</div>{dates}</div></div>", unsafe_allow_html=True)
     else:
         st.markdown("<div class='brd'><div class='muted'>Breadth data isn't available right now.</div></div>",
                     unsafe_allow_html=True)
-    today = pd.Timestamp.today()
+    ref = br.session_ref(by_desk)
 
     def tiles(keys) -> str:
         out = ""
         for q in (by_key[k] for k in keys if k in by_key):
-            old = stale_note(q, today)
-            out += (f"<div class='kpi'><div class='k'>{q.label}</div><div class='v'>{br.fmt_level(q)}</div>"
-                    f"{sparkline(q.spark, q.up)}<div class='s'>{br.fmt_change(q)}{' · ' + old if old else ''}</div></div>")
+            fade = " style='opacity:.55'" if br.is_old(q, ref) else ""
+            out += (f"<div class='kpi'{fade}><div class='k'>{q.label}</div><div class='v'>{br.fmt_level(q)}</div>"
+                    f"{sparkline(q.spark, q.up)}<div class='s'>{br.fmt_change(q)} · {br.dated_note(q)}</div></div>")
         return out
     st.markdown("<div class='grp'>OVERNIGHT · Asia and Europe trade while the US sleeps, so they set the opening "
                 f"tone</div><div class='snap over'>{tiles(SNAPSHOT[:3])}</div>"
@@ -398,8 +398,8 @@ def _rates_credit(infl: list[dict], cv: dict | None, daily: dict, demo: bool) ->
     cpi = next((x for x in infl if x["label"] == "CPI"), None)
     c2s10s = cv["bp"] if cv else None
     curve_sub = "" if cv is None else br.curve_note(cv) + " · " + ("positively sloped" if c2s10s > 0 else "inverted" if c2s10s < 0 else "flat")
-    kpi_row([kpi("Inflation (CPI YoY)", f"{cpi['yoy']:.1f}%" if cpi else "-",
-                 f"{cpi['month']:%b %Y} print · prior {cpi['yoy_prev']:.1f}%" if cpi else "FRED unavailable"),
+    kpi_row([kpi("Inflation (CPI YoY)", br.pct_or_na(cpi["yoy"]) if cpi else "-",
+                 f"{cpi['month']:%b %Y} print · {br.prior_text(cpi)}" if cpi else "FRED unavailable"),
              kpi("2s10s curve", f"{c2s10s:+.0f} bp" if c2s10s is not None else "-", curve_sub or "No yield data")])
     cr = dl.fetch_fred(tuple(config.CREDIT_OAS) + ("DGS10", "DFII10", "T10YIE", "T5YIFR"), demo=demo)
     small = "<div style='font-size:.72rem;letter-spacing:.01em;color:#8a8984;margin:2px 0 4px'>{}</div>"
@@ -448,7 +448,7 @@ def _morning(demo: bool) -> None:
     now_et = pd.Timestamp.now(tz="America/New_York")
 
     _step(1)
-    mood_warn = _mood(tone, by_key, now_et, b_px.data or {}, b_fred.data or {}, demo)
+    mood_warn = _mood(tone, by_key, quotes, now_et, b_px.data or {}, b_fred.data or {}, demo)
     _step(2)
     _on_deck(events)
 
@@ -469,7 +469,7 @@ def _morning(demo: bool) -> None:
                "insiders": (b_ins.data or {}).get(m["symbol"]), "sentiment": (b_sent.data or {}).get(m["symbol"])}
               for m in _with_catalysts(b_movers.data or [], b_why.data or {}, b_px.data or {})]
     sector_pct = {t: p for t, _, p in sectors}
-    moves = {**{k: q.change for k, q in by_key.items() if q.unit == "%"}, **sector_pct}
+    moves = {**{k: q.change for k, q in by_key.items() if q.unit == "%" and np.isfinite(q.change)}, **sector_pct}
     news = b_news.data or {}
     picks = hl.pick(news.get("stories") or [], pd.Timestamp.now(tz="UTC"), movers, news.get("lookup"), moves,
                     config.MACRO_EVENTS)
@@ -504,13 +504,13 @@ def _morning(demo: bool) -> None:
 
     _step(6)
     # --- desk cards
-    today = pd.Timestamp.today()
+    ref = br.session_ref(quotes)
 
     def desk_body(desk: str) -> str:
-        return "".join(quote_row(q, q.note or (stale_note(q, today) if desk in ("Asia", "Europe") else ""))
+        return "".join(quote_row(q, br.dated_note(q), br.is_old(q, ref))
                        for q in quotes.get(desk, [])) or "<div class='muted'>No data.</div>"
 
-    infl_rows = "".join(text_row(f"{x['label']} YoY", f"{x['yoy']:.1f}%", f"{x['mom']:+.1f}% m/m",
+    infl_rows = "".join(text_row(f"{x['label']} YoY", br.pct_or_na(x["yoy"]), f"{br.pct_or_na(x['mom'], '+.1f')} m/m",
                                  sub=f"{x['month']:%b %Y} print") for x in infl)
     curve_row = text_row("2s10s curve", f"{c2s10s:+.0f} bp", "", sub=br.curve_note(cv)) if c2s10s is not None else ""
     sector_html = ""
@@ -530,9 +530,10 @@ def _morning(demo: bool) -> None:
         cols = st.columns(3)
         for col, (title, body) in zip(cols, row):
             col.markdown(card(title, body), unsafe_allow_html=True)
-    st.caption("Changes are vs. the prior close (futures and FX update live). Yields/spreads in bp, vol in points, "
-               "everything else in %. 2Y/10Y come from CME yield futures (live). Credit spreads and the breakeven marked "
-               "(est.) are live estimates from ETF moves since FRED's last official print; CPI is monthly. "
+    st.caption("Changes are vs. the prior close. Each row shows its own date, and faded rows are from an earlier session. Yields/spreads in bp, vol in points, "
+               "everything else in %. 2Y/10Y use CME yield futures when Yahoo has them; otherwise the 2Y is FRED's "
+               "end-of-day yield, one day behind, and the 10Y is ^TNX. Credit spreads and the breakeven marked "
+               "(est.) are estimates from ETF moves since FRED's last official print; CPI is monthly. "
                "Sparklines show ~1 month.")
     tip("Read the desks left to right as one story: rates set the tone (2Y = Fed, 10Y = growth/inflation), the dollar transmits it, and equities/commodities react. If they disagree, one market is wrong - that's where trades come from.")
 

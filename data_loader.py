@@ -49,13 +49,105 @@ def fetch_daily_ohlcv(tickers: tuple[str, ...], period: str = config.DAILY_HISTO
     q = live_quotes(tuple(res.data), demo)
     if not q:
         return res
-    return LoadResult({t: overlay_quote(df, q.get(t)) for t, df in res.data.items()}, res.warnings)
+    return LoadResult({t: overlay_quote(df, q.get(t), t) for t, df in res.data.items()}, res.warnings)
+
+
+_OHLC = ["Open", "High", "Low", "Close"]
+
+
+def adjust_dividends(df: pd.DataFrame) -> pd.DataFrame:
+    """Raw Yahoo bars -> dividend-adjusted OHLCV. Yahoo lists a dividend before it adjusts the older prices for it, so an
+    ex-dividend day briefly looks like a loss. Any listed dividend Yahoo hasn't applied yet is applied here."""
+    df = df.copy()
+    if "Adj Close" in df:
+        f = (df["Adj Close"] / df["Close"]).ffill().bfill().fillna(1.0)
+        div = df["Dividends"].fillna(0.0) if "Dividends" in df else pd.Series(0.0, index=df.index)
+        for i in np.flatnonzero(div.to_numpy() > 0):
+            if i == 0:
+                continue
+            want = 1 - float(div.iloc[i]) / float(df["Close"].iloc[i - 1])
+            have = float(f.iloc[i - 1] / f.iloc[i])
+            if 0 < want < 1 and (1 - have) < (1 - want) / 2:
+                f.iloc[:i] *= want
+        df[_OHLC] = df[_OHLC].mul(f / f.iloc[-1], axis=0)
+    return df[_OHLC + ["Volume"]]
+
+
+def fill_blank_closes(t: str, df: pd.DataFrame, bars: pd.Series | None) -> tuple[pd.DataFrame, list[pd.Timestamp]]:
+    """Yahoo often leaves the newest finished session's close blank, or drops the row. Fill it with the last 5-minute
+    price of that session. Returns (bars with a close, sessions that still have none)."""
+    from analytics import sessions
+    df = df.copy()
+    blank = set(df.index[df["Close"].isna() & df["Open"].notna()])
+    df = df[df["Close"].notna()]
+    if df.empty:
+        return df, []
+    filled = []
+    if bars is not None and len(bars.dropna()):
+        b = bars.dropna()
+        b = b.groupby(b.index.tz_convert(sessions.exchange_tz(t)).tz_localize(None).normalize()).agg(["first", "max", "min", "last"])
+        for day, r in b.iterrows():
+            if day in df.index or day < df.index[0] or (day.weekday() >= 5 and not t.endswith("-USD")):
+                continue
+            df.loc[day, _OHLC] = [r["first"], r["max"], r["min"], r["last"]]
+            df.loc[day, "Volume"] = 0
+            blank.discard(day)
+            filled.append(f"{day:%Y-%m-%d}")
+        df = df.sort_index()
+    df.attrs["filled"] = filled
+    return df, sorted(blank)
+
+
+def splice_contract(cont: pd.DataFrame, contract: pd.DataFrame | None) -> pd.DataFrame | None:
+    """Yahoo's =F series jumps from one contract to the next, so a change across the roll mixes two prices. Use the
+    current contract's own history instead. None if it isn't available."""
+    if contract is None or len(contract) < 10:
+        return None
+    newer = cont[cont.index > contract.index[-1]]
+    return pd.concat([contract, newer]) if len(newer) else contract
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _front_contracts(tickers: tuple[str, ...]) -> dict[str, str]:
+    """{"HG=F": "HGH27.CMX"}: the contract Yahoo's continuous ticker is quoting now. Missing if Yahoo won't say."""
+    import yfinance as yf
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one(t):
+        try:
+            return t, yf.Ticker(t).info.get("underlyingSymbol")
+        except Exception:                               # reported by the caller as "couldn't confirm the contract"
+            return t, None
+    with ThreadPoolExecutor(8) as pool:
+        return {t: c for t, c in pool.map(one, tickers) if c}
+
+
+def _recent_bars(tickers: tuple[str, ...]) -> dict[str, pd.Series]:
+    """Last 5 days of 5-minute closes (regular session), used only to fill blank daily closes."""
+    import yfinance as yf
+    if not tickers:
+        return {}
+    raw = yf.download(list(tickers), period="5d", interval="5m", group_by="ticker", progress=False, threads=True,
+                      prepost=False, auto_adjust=False)
+    if raw is None or raw.empty:
+        return {}
+    out = {}
+    for t in tickers:
+        if isinstance(raw.columns, pd.MultiIndex) and t not in raw.columns.get_level_values(0):
+            continue
+        s = (raw[t] if isinstance(raw.columns, pd.MultiIndex) else raw)["Close"].dropna()
+        if len(s):
+            s.index = s.index.tz_localize("UTC") if s.index.tz is None else s.index
+            out[t] = s
+    return out
 
 
 @st.cache_data(ttl=900, show_spinner="Loading daily OHLCV...")
 def _fetch_daily_cached(tickers: tuple[str, ...], period: str = config.DAILY_HISTORY_PERIOD,
                         demo: bool = False) -> LoadResult:
-    """Daily OHLCV per ticker -> LoadResult(data={ticker: DataFrame[Open, High, Low, Close, Volume]})."""
+    """Daily OHLCV per ticker -> LoadResult(data={ticker: DataFrame[Open, High, Low, Close, Volume]}).
+    Dividends are adjusted here and blank closes are filled from 5-minute bars. With period="3mo" (briefing, tape and
+    email) futures use the current contract's own history; longer periods keep Yahoo's continuous series."""
     if demo:
         days = {"3mo": None, "10y": 2520, "5y": 1260}.get(period, 504)
         return LoadResult({t: demo_data.briefing_daily(t, 70) if period == "3mo" else demo_data.daily_ohlcv(t, days)
@@ -64,22 +156,54 @@ def _fetch_daily_cached(tickers: tuple[str, ...], period: str = config.DAILY_HIS
     import yfinance as yf
     out: dict[str, pd.DataFrame] = {}
     warns: list[str] = []
+    from analytics import sessions
+    rolls = tuple(t for t in tickers if t.endswith("=F") and t not in config.FALLBACKS) if period == "3mo" else ()
+    front = _front_contracts(rolls) if rolls else {}
     try:
-        raw = yf.download(list(tickers), period=period, interval="1d", auto_adjust=True,
-                          group_by="ticker", progress=False, threads=True)
+        raw = yf.download(list(tickers) + list(front.values()), period=period, interval="1d", auto_adjust=False,
+                          actions=True, group_by="ticker", progress=False, threads=True)
     except Exception as e:
         return LoadResult({}, [_explain(e, "daily prices")])
     if raw is None or raw.empty:
         return LoadResult({}, ["Yahoo Finance returned no daily data (rate limit or network issue)."])
+    try:
+        recent = _recent_bars(tuple(t for t in tickers if not t.endswith(("=F", "=X"))))
+    except Exception as e:
+        recent = {}
+        warns.append(_explain(e, "5-minute bars used to fill blank closes"))
 
+    def daily(t: str) -> tuple[pd.DataFrame, list[pd.Timestamp]]:
+        df = (raw[t] if isinstance(raw.columns, pd.MultiIndex) else raw).copy()
+        df.index = pd.to_datetime(df.index).tz_localize(None)
+        df, blank = fill_blank_closes(t, df, recent.get(t))
+        return (adjust_dividends(df) if len(df) else df), blank
+
+    today = pd.Timestamp.now(tz="America/New_York").tz_localize(None).normalize()
     for t in tickers:
         try:
-            df = raw[t] if isinstance(raw.columns, pd.MultiIndex) else raw
-            df = df[["Open", "High", "Low", "Close", "Volume"]].dropna(subset=["Close"])
+            df, blank = daily(t)
             if df.empty:
                 warns.append(f"{t}: no daily data returned - dropped from the basket.")
                 continue
-            df.index = pd.to_datetime(df.index).tz_localize(None)
+            if t in rolls:
+                own = None
+                if t in front:
+                    try:
+                        own, blank2 = daily(front[t])
+                        own = splice_contract(df, own)
+                        blank = blank2 if own is not None else blank
+                    except KeyError:
+                        own = None
+                if own is None:
+                    df.attrs["roll_unknown"] = True
+                    warns.append(f"{t}: couldn't confirm the futures contract, so its 1-day change isn't shown.")
+                else:
+                    df = own
+            sessions.note_gaps(df, blank)
+            if blank:
+                warns.append(f"{t}: Yahoo has no close for {', '.join(f'{d:%b %d}' for d in blank)}.")
+            if (today - df.index[-1]).days > config.MAX_PRICE_AGE_DAYS:
+                warns.append(f"{t}: latest price is from {df.index[-1]:%b %d} ({(today - df.index[-1]).days} days old).")
             out[t] = df
         except KeyError:
             warns.append(f"{t}: not found on Yahoo Finance - dropped from the basket.")
@@ -204,7 +328,24 @@ def fetch_fred(series_ids: tuple[str, ...], demo: bool = False) -> LoadResult:
             if s is not None:
                 out[sid] = s
             warns += [f"FRED {sid}: {x}" if x.startswith(lkg.STALE_PREFIX) else x for x in w]
+            old = fred_age_warning(sid, s)
+            warns += [old] if old else []
     return LoadResult(out, warns)
+
+
+def fred_age_warning(sid: str, s: pd.Series | None, today: pd.Timestamp | None = None) -> str | None:
+    """A series can download fine and still be months old. Daily and weekly series plus CPI are checked; other monthly
+    series are flagged on the Macro page, which knows each release's lag."""
+    from analytics import macro
+    if s is None or s.dropna().size < 3:
+        return None
+    s = s.dropna()
+    freq = macro._freq(s)
+    limit = config.MAX_FRED_AGE_DAYS.get(freq)
+    if limit is None or (freq == "M" and sid not in config.INFLATION_SERIES):
+        return None
+    age = ((today or pd.Timestamp.today()).normalize() - s.index[-1]).days
+    return f"FRED {sid}: latest value is from {s.index[-1]:%b %d, %Y} ({age} days old)." if age > limit else None
 
 
 def _norm_news(item: dict) -> dict | None:
@@ -1122,8 +1263,13 @@ def _live_quotes_cached(universe: tuple[str, ...], demo: bool, bucket: int, prov
     return {"q": q, "src": src, "warns": warns}
 
 
-def overlay_quote(df: pd.DataFrame, q: tuple | None) -> pd.DataFrame:
-    """Put a live quote into today's daily bar (or start today's bar if the daily data hasn't got one yet)."""
+DAILY_FIX = "daily fix"             # marks a once-a-day reference rate, which must never replace a market price
+
+
+def overlay_quote(df: pd.DataFrame, q: tuple | None, ticker: str = "") -> pd.DataFrame:
+    """Put a live quote into today's daily bar (or start today's bar if the daily data hasn't got one yet).
+    "Today" is the exchange's own trading day, so a Tokyo quote doesn't land on New York's date."""
+    from analytics import sessions
     if q is None or df is None or df.empty:
         return df
     px, ts, step = q
@@ -1132,8 +1278,8 @@ def overlay_quote(df: pd.DataFrame, q: tuple | None) -> pd.DataFrame:
         px, ts = float(df["Close"].iloc[-1]) * (1 + step), df.index[-1]
     if not np.isfinite(px) or px <= 0:
         return df
-    day = pd.Timestamp(ts).normalize()
-    if day < last_day:
+    day = pd.Timestamp(ts).normalize() if q[0] is None else sessions.trade_day(ticker, ts)
+    if day < last_day or (day == last_day and step == DAILY_FIX):
         return df                                         # stale quote: keep the daily data
     out = df.copy()
     if day == last_day:
@@ -1287,7 +1433,7 @@ def quote_chain(universe: tuple[str, ...], yahoo_fetch) -> tuple[dict, dict, lis
             for t in fx_missing:
                 px = sources.fx_from_rates(t, rates)
                 if px:
-                    quotes[t], src[t] = (px, pd.Timestamp(d) + pd.Timedelta(hours=10), None), "Frankfurter (ECB daily fix)"
+                    quotes[t], src[t] = (px, pd.Timestamp(d) + pd.Timedelta(hours=10), DAILY_FIX), "Frankfurter (ECB daily fix)"
         warns += fr.warnings
     return quotes, src, warns
 

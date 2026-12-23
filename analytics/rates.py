@@ -12,6 +12,7 @@ MONTH_CODES = "FGHJKMNQUVXZ"
 
 
 def central_bank_table(fred: dict[str, pd.Series], today: pd.Timestamp | None = None) -> pd.DataFrame:
+    """`outdated`: the rate is hand-kept in config and its next decision date has passed, so it may have changed."""
     today = (today or pd.Timestamp.today()).normalize()
     rows = []
     for code, name, ccy, region, rate, last_move, nxt, fred_id in config.CENTRAL_BANKS:
@@ -20,7 +21,8 @@ def central_bank_table(fred: dict[str, pd.Series], today: pd.Timestamp | None = 
             rate, src = float(fred[fred_id].dropna().iloc[-1]), f"FRED {fred_id}"
         nd = pd.Timestamp(nxt)
         rows.append({"code": code, "bank": name, "ccy": ccy, "region": region, "rate": rate, "last_move": last_move,
-                     "next": nd, "days": (nd - today).days, "source": src})
+                     "next": nd, "days": (nd - today).days, "source": src,
+                     "outdated": src == "config" and nd < today})
     return pd.DataFrame(rows)
 
 

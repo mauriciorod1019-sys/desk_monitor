@@ -8,6 +8,7 @@ import pandas as pd
 from scipy.stats import percentileofscore
 
 import config
+from analytics import sessions
 
 # E|Z| for a standard normal = sqrt(2/pi) ~ 0.798. An ATM straddle pays |S_T - K|, so
 # straddle ~ 0.798 * S * sigma * sqrt(T): the straddle prices the *expected absolute* move.
@@ -63,10 +64,14 @@ def _nearest(df: pd.DataFrame, spot: float) -> pd.Series:
 
 def atm_straddle(ticker: str, calls: pd.DataFrame, puts: pd.DataFrame, spot: float, expiry: str,
                  asof: pd.Timestamp | None = None) -> StraddleQuote | None:
-    """Closest-to-spot call and put, priced at mid (fallback lastPrice)."""
+    """Closest-to-spot call and put, priced at mid (fallback lastPrice). None if there are no usable quotes or the expiry's
+    last session is over. `asof` is New York time (default: now); after 4 PM that day's session no longer counts."""
     if calls is None or puts is None or calls.empty or puts.empty or not spot:
         return None
-    asof = (asof or pd.Timestamp.today()).normalize()
+    asof = asof if asof is not None else pd.Timestamp.now(tz=sessions.NY).tz_localize(None)
+    dte_trd = sessions.sessions_left(asof, pd.Timestamp(expiry))
+    if dte_trd < 1:
+        return None
     c, p = _nearest(calls, spot), _nearest(puts, spot)
     cpx, csrc, cspr = _price(c)
     ppx, psrc, pspr = _price(p)
@@ -82,9 +87,7 @@ def atm_straddle(ticker: str, calls: pd.DataFrame, puts: pd.DataFrame, spot: flo
         warns.append(f"Nearest call ({c['strike']:g}) and put ({p['strike']:g}) strikes differ.")
 
     exp = pd.Timestamp(expiry)
-    dte_cal = max((exp - asof).days, 0)
-    # Count the expiry day itself: options expire at that day's close.
-    dte_trd = max(int(np.busday_count(asof.date(), (exp + pd.Timedelta(days=1)).date())), 1)
+    dte_cal = max((exp - asof.normalize()).days, 0)
     straddle = cpx + ppx
     move = straddle / spot
     iv = move / (ABS_NORMAL * np.sqrt(dte_trd / config.TRADING_DAYS))

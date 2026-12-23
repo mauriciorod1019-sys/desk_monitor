@@ -10,6 +10,8 @@ from dataclasses import dataclass
 
 import pandas as pd
 
+from analytics import sessions as ses
+
 WATCH_BP = 8.0                      # a 10Y move bigger than this in one day is marked WATCH
 WEEK = 5
 BREADTH = ("RSP", "SPY", "IWM", "QQQ")
@@ -38,7 +40,7 @@ class Row:
 
 
 def fmt(v: float | None, unit: str) -> str:
-    if v is None:
+    if v is None or pd.isna(v):
         return "n/a"
     return f"{v:+.{_DP[unit]}f}" + {"%": "%", "bp": " bp", "pts": " pts"}[unit]
 
@@ -82,7 +84,7 @@ def _signal(name: str, vote: int, q, level: str, daily: dict, fred: dict, sessio
         if "(est.)" in q.label:                                     # live ETF estimate on top of the last print
             hyg = _closes(daily, "HYG")
             now = hyg.index[-1] if hyg is not None else latest
-            row.note = f"estimate vs {latest:%b %d} official"
+            row.note = f"estimate for {now:%b %d} vs {latest:%b %d} official"
             earlier = sessions[sessions < now]
             if not len(earlier) or latest != earlier[-1]:           # the gap isn't exactly one session
                 row.d1_label = f"Since {latest:%b %d}"
@@ -92,6 +94,7 @@ def _signal(name: str, vote: int, q, level: str, daily: dict, fred: dict, sessio
         base = _week_base(s, latest, sessions)
         row.w1 = None if base is None else (q.last - base) * 100
         return row
+    row.note = f"as of {pd.Timestamp(q.asof):%b %d}"
     s = _closes(daily, q.key)
     base = _week_base(s, s.index[-1], sessions) if s is not None else None
     if base:
@@ -109,6 +112,8 @@ def rates(daily: dict, fred: dict, sessions: pd.DatetimeIndex) -> tuple[Row | No
     row = None
     if s10 is not None:
         last, d1 = float(s10.iloc[-1]), (float(s10.iloc[-1]) - float(s10.iloc[-2])) * 100
+        if not ses.one_day_ok(s10):
+            d1 = float("nan")
         base = _week_base(s10, s10.index[-1], sessions)
         row = Row("10Y", "10Y yield", f"{last:.2f}%", "WATCH" if round(abs(d1), 1) > WATCH_BP else "neutral", d1,
                   None if base is None else (last - base) * 100, "bp", note=f"{note}, {s10.index[-1]:%b %d}")
@@ -126,7 +131,7 @@ def rates(daily: dict, fred: dict, sessions: pd.DatetimeIndex) -> tuple[Row | No
 def breadth(daily: dict) -> dict | None:
     """1-day and 1-week % moves for RSP, SPY, IWM and QQQ, compared only on dates all four traded."""
     got = {t: _closes(daily, t) for t in BREADTH}
-    if any(s is None for s in got.values()):
+    if any(s is None or not ses.one_day_ok(s) for s in got.values()):
         return None
     px = pd.DataFrame(got).dropna()
     if len(px) < WEEK + 1:
@@ -159,7 +164,7 @@ def one_line(tone: str, rows: list[Row], b: dict | None) -> str:
     if b:
         head += f", {b['tech']}"
     ten = by.get("10Y")
-    if ten is not None:
+    if ten is not None and pd.notna(ten.d1):
         move = f"10Y {ten.d1:+.0f}bp to {ten.level}"
         head += (f", {'but' if tone == 'Risk-on' else 'and'} {move} is the thing to watch" if ten.label == "WATCH"
                  else f", {move}")
@@ -215,6 +220,8 @@ _WHY = {
 def why(r: Row) -> str:
     """One plain-English line on why a signal votes the way it does."""
     move = fmt(r.d1, r.unit)
+    if pd.isna(r.d1):
+        return "The previous close is missing, so there's no 1-day move to judge."
     if r.key == "10Y":
         if r.label == "WATCH":
             return (f"Moved {move}, more than ±{WATCH_BP:.0f} bp. That's big enough to move stocks, but it can come from "
@@ -235,20 +242,21 @@ def breadth_reads(b: dict) -> dict[str, str]:
     """What each breadth comparison means, in plain English."""
     def cmp(gap: float) -> int:
         return 0 if abs(round(gap, 2)) < 0.005 else (1 if gap > 0 else -1)
+    when = f"on {b['date']:%b %d}" if b.get("date") is not None else "in the last session"
     out = {}
     e1, ew = cmp(b["d1"]["RSP"] - b["d1"]["SPY"]), cmp(b["w1"]["RSP"] - b["w1"]["SPY"])
-    out["RSP"] = {1: "The average stock is beating the biggest companies today, so the move is broad.",
-                  -1: "The biggest companies are doing most of the work today, so the move is narrow.",
-                  0: "The average stock and the biggest companies are moving together today."}[e1]
+    out["RSP"] = {1: f"The average stock is beating the biggest companies {when}, so the move is broad.",
+                  -1: f"The biggest companies are doing most of the work {when}, so the move is narrow.",
+                  0: f"The average stock and the biggest companies are moving together {when}."}[e1]
     if e1 and ew and e1 != ew:
         out["RSP"] += " That's the opposite of the past week."
     gap = b["d1"]["IWM"] - b["d1"]["SPY"]
     s1 = 0 if abs(gap) < 0.10 else cmp(gap)                         # under 0.1 point apart counts as together
-    out["IWM"] = {1: "Small caps are beating the S&P today.", -1: "Small caps are lagging the S&P today.",
-                  0: "Small caps are moving with the S&P today."}[s1] + (
+    out["IWM"] = {1: f"Small caps are beating the S&P {when}.", -1: f"Small caps are lagging the S&P {when}.",
+                  0: f"Small caps are moving with the S&P {when}."}[s1] + (
         " Smaller companies borrow more and rely more on the US economy, so they tend to lead when investors expect "
         "growth and lower rates.")
-    out["QQQ"] = {"tech leading": "Money is favoring tech and other Nasdaq growth names over the broader market today.",
-                  "tech lagging": "Money is moving away from tech and other Nasdaq growth names today.",
-                  "tech in line": "Tech is moving with the broader market today."}[b["tech"]]
+    out["QQQ"] = {"tech leading": f"Money is favoring tech and other Nasdaq growth names over the broader market {when}.",
+                  "tech lagging": f"Money is moving away from tech and other Nasdaq growth names {when}.",
+                  "tech in line": f"Tech is moving with the broader market {when}."}[b["tech"]]
     return out

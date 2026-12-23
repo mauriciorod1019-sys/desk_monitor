@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from ui import *  # noqa: F401,F403
 import pipeline
-from analytics import macro, narrative as nar
+from analytics import macro, narrative as nar, sessions
 from views.events import _feed
 
 
@@ -42,18 +42,20 @@ def render(demo: bool, embedded: bool = False) -> None:
         if not bank.empty:
             k = bank.iloc[0]
             rows += text_row(k["code"] + " policy rate", f"{k['rate']:.2f}%", k["last_move"],
-                             sub=f"next decision {k['next']:%b %d} ({k['days']}d)")
+                             sub=f"next decision {k['next']:%b %d} ({k['days']}d)" if k["days"] >= 0 else
+                             f"{k['next']:%b %d} decision has passed" + (" - rate may be out of date" if k["outdated"] else ""))
         idx = dl.fetch_daily_ohlcv((R["index"],), period="3mo", demo=demo)
         if idx.data and R["index"] in idx.data and idx.data[R["index"]]["Close"].dropna().size >= 2:
             c = idx.data[R["index"]]["Close"].dropna()
-            ch = (c.iloc[-1] / c.iloc[-2] - 1) * 100
-            rows += text_row("Equity index", f"{c.iloc[-1]:,.0f}", f"{ch:+.2f}%", "up" if ch >= 0 else "dn", sub=R["index"])
+            ch = sessions.day_change(idx.data[R["index"]]["Close"])
+            rows += text_row("Equity index", f"{c.iloc[-1]:,.0f}", "n/a" if pd.isna(ch) else f"{ch:+.2f}%",
+                             "" if pd.isna(ch) else "up" if ch >= 0 else "dn", sub=f"{R['index']} · {c.index[-1]:%b %d}")
         specs = config.INDICATORS.get(region, [])
         fred = dl.fetch_fred(tuple(dict.fromkeys(s for s, *_ in specs)), demo=demo) if specs else None
         for sid, name, how, unit, _ in specs[:5]:
             x = macro.indicator((fred.data or {}).get(sid), how) if fred else None
             if x and unit != "K" and not x["discontinued"]:
-                rows += text_row(name, f"{x['value']:.1f}{unit}", f"prev {x['prev']:.1f}",
+                rows += text_row(name, f"{x['value']:.1f}{unit}", f"prev {x['prev']:.1f}{x['prev_note']}",
                                  sub=macro.period_label(x["period"], x["freq"]))
         st.markdown(card(R["name"], rows), unsafe_allow_html=True)
     items, w3 = _feed(demo)

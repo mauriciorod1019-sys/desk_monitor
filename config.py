@@ -160,7 +160,7 @@ MACRO_EVENTS = [
     ("2027-03-05", "08:30", "Jobs report (Feb)"), ("2027-03-10", "08:30", "CPI (Feb)"),
     ("2027-03-17", "14:00", "FOMC decision"),
 ]
-# If a primary ticker returns nothing, use this source instead: key -> (fallback key, kind)
+# If a primary ticker returns nothing or is older than the fallback, use this source instead: key -> (fallback key, kind)
 FALLBACKS = {"2YY=F": ("DGS2", "fred_yield"), "10Y=F": ("^TNX", "yield")}
 
 # Live estimates ("nowcasts") of FRED end-of-day series from ETF prices:
@@ -172,6 +172,13 @@ NOWCASTS = {
     "BAMLC0A0CM": ("LQD", "IEF", 8.0, -1),     # IG OAS vs 7-10y Treasuries, IG spread duration ~8
     "T10YIE": ("TIP", "IEF", 6.8, +1),         # 10Y breakeven from TIPS vs nominal, real duration ~6.8
 }
+
+# Exchange time zones for tickers whose trading day isn't the New York calendar day (see analytics/sessions.py)
+EXCHANGE_TZ = {"^N225": "Asia/Tokyo", "^HSI": "Asia/Hong_Kong", "000001.SS": "Asia/Shanghai", "^KS11": "Asia/Seoul",
+               "^AXJO": "Australia/Sydney", "^NZ50": "Pacific/Auckland", "^STOXX50E": "Europe/Berlin",
+               "^GDAXI": "Europe/Berlin", "^FTSE": "Europe/London", "^FCHI": "Europe/Paris", "^SSMI": "Europe/Zurich"}
+MAX_PRICE_AGE_DAYS = 5          # calendar days; an older last close gets a warning (covers long weekends)
+MAX_FRED_AGE_DAYS = {"D": 7, "W": 21, "M": 75}   # same idea for FRED, by how often the series updates
 
 UP_COLOR, DOWN_COLOR = "#1fb866", "#e66767"
 
@@ -190,17 +197,18 @@ CCY_NAMES = {"USD": "US dollar", "EUR": "Euro", "GBP": "British pound", "JPY": "
              "CAD": "Canadian dollar", "AUD": "Australian dollar", "NZD": "NZ dollar"}
 
 # --- Central banks. Fed and ECB rates are pulled live from FRED; the rest are maintained here.
-#     Rates and next decision dates checked against public sources on Nov 27, 2026 - re-check after each meeting.
+#     Rates and next decision dates checked against public sources on Dec 23, 2026 - re-check after each meeting.
+#     Once a "next decision" date passes, pages and signals warn that the rate may be out of date.
 CENTRAL_BANKS = [
     # code, name, currency, region, rate %, last move, next decision, FRED series for live rate (or None)
-    ("FED", "Federal Reserve", "USD", "US", 4.00, "+25bp Sep 2026", "2026-12-09", "DFEDTARU"),
-    ("ECB", "European Central Bank", "EUR", "EU", 2.50, "+25bp Sep 2026", "2026-12-17", "ECBDFR"),
-    ("BOE", "Bank of England", "GBP", "UK", 4.00, "+25bp Nov 5, 2026", "2026-12-17", None),
-    ("BOJ", "Bank of Japan", "JPY", "JP", 1.25, "+25bp Sep 2026", "2026-12-18", None),
-    ("BOC", "Bank of Canada", "CAD", "CA", 2.50, "+25bp Oct 28, 2026", "2026-12-09", None),
-    ("RBA", "Reserve Bank of Australia", "AUD", "AU", 4.85, "+25bp Nov 3, 2026", "2026-12-08", None),
-    ("RBNZ", "Reserve Bank of NZ", "NZD", "NZ", 2.75, "+25bp Sep 2026", "2026-12-09", None),
-    ("SNB", "Swiss National Bank", "CHF", "CH", 0.00, "-25bp Jun 2025", "2026-12-10", None),
+    ("FED", "Federal Reserve", "USD", "US", 4.25, "+25bp Dec 9, 2026", "2027-01-27", "DFEDTARU"),
+    ("ECB", "European Central Bank", "EUR", "EU", 2.75, "+25bp Dec 17, 2026", "2027-02-04", "ECBDFR"),
+    ("BOE", "Bank of England", "GBP", "UK", 4.00, "+25bp Nov 5, 2026", "2027-02-04", None),
+    ("BOJ", "Bank of Japan", "JPY", "JP", 1.50, "+25bp Dec 18, 2026", "2027-01-22", None),
+    ("BOC", "Bank of Canada", "CAD", "CA", 2.75, "+25bp Dec 9, 2026", "2027-01-27", None),
+    ("RBA", "Reserve Bank of Australia", "AUD", "AU", 4.85, "+25bp Nov 3, 2026", "2027-02-09", None),
+    ("RBNZ", "Reserve Bank of NZ", "NZD", "NZ", 3.00, "+25bp Dec 9, 2026", "2027-02-10", None),
+    ("SNB", "Swiss National Bank", "CHF", "CH", 0.00, "-25bp Jun 2025", "2027-03-18", None),
 ]
 FOMC_DATES = ["2026-12-09", "2027-01-27", "2027-03-17", "2027-04-28", "2027-06-09", "2027-07-28",
               "2027-09-15", "2027-11-17"]
@@ -242,6 +250,7 @@ US_CURVE = [("^IRX", "3M"), ("2YY=F", "2Y"), ("^FVX", "5Y"), ("10Y=F", "10Y"), (
 REAL_YIELDS = {"DFII5": "5Y real (TIPS)", "DFII10": "10Y real (TIPS)"}
 # --- Fixed-income desk: credit, curve structure, inflation expectations, funding (all free FRED series)
 CREDIT_ETFS = ("HYG", "LQD")                 # live intraday proxy: HYG/LQD price ratio
+UST_3M_FRED = "DGS3MO"                       # bond-equivalent yield, comparable with the other tenors (^IRX is a discount rate)
 UST_CURVE_FRED = {"2Y": "DGS2", "5Y": "DGS5", "10Y": "DGS10", "30Y": "DGS30"}
 INFLATION_EXPECT = {"T10YIE": "10Y breakeven (published)", "T5YIFR": "5Y5Y forward inflation"}
 FUNDING = {"SOFR": "SOFR (secured overnight repo)", "EFFR": "Effective fed funds", "IORB": "Interest on reserve balances"}
