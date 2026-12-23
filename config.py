@@ -458,6 +458,15 @@ LIVE_DEFAULT_SECONDS = 30                # 15 / 30 / 60 - faster = more Yahoo re
 LIVE_MAX_TICKERS = 150                   # cap on how many tickers get live quotes in one request
 LIVE_EXCLUDE_PAGES: list[str] = []   # slugs that should never auto-refresh
 
+# --- Ask the terminal: local AI tutor in the sidebar, through Ollama on this Mac (no key, no cost).
+#     Changing the model? Rerun: python tests/ask_eval.py --model NAME   (pass mark 18 of 20)
+ASK_MODEL = "gemma4:12b"
+ASK_URL = "http://localhost:11434"
+ASK_TIMEOUT = 90                         # seconds before an answer is stopped
+ASK_KEEP_ALIVE = "5m"                    # unload the model (~8 GB of memory) after this long idle
+ASK_MEMORY = 4                           # exchanges remembered; cleared when you change pages
+ASK_FACTS_SECONDS = 900                  # a new chat reuses the market snapshot for this long
+
 
 
 # ======================================================================================

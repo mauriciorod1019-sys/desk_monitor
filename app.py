@@ -16,6 +16,7 @@ st.set_page_config(page_title=config.APP_NAME, page_icon=":material/monitoring:"
 
 from ui import inject_css, inject_terminal_css, ticker_tape  # noqa: E402
 from analytics import narrative  # noqa: E402
+import ask  # noqa: E402
 import inspector  # noqa: E402
 import importlib  # noqa: E402
 import navmap  # noqa: E402
@@ -32,6 +33,10 @@ with st.sidebar:
                              help="Click anything on any page for a plain-English explanation. Shortcut: hold "
                                   "Option (Alt) and click - no need to switch this on.")
     st.caption(":material/lightbulb: Hold **⌥ Option** and click anything to have it explained.")
+    ask_on = ask.supported(demo) and st.toggle(
+        "Ask", key="ask_on", help="Ask questions about this page or the market in plain English. Runs on your Mac for "
+                                  "free. Live updates pause while it's on.")
+    ask_box = st.container()                 # filled after the page has drawn, so it knows the page's numbers
     tour_on = st.toggle("🎧 Audio tour", key="tour", value=st.session_state.get("tour", False),
                         help="A narrated, click-through walkthrough of the whole terminal. A player appears bottom-right: "
                              "press Play and it opens each page, highlights what it's talking about, and explains it "
@@ -64,8 +69,12 @@ inspector.mount(explain_mode)
 import tour_player  # noqa: E402
 tour_player.mount(tour_on)
 slug = (getattr(nav, "url_path", "") or "briefing")
-refreshing = live and slug not in config.LIVE_EXCLUDE_PAGES and not tour_on    # tour: keep the page still
+refreshing = live and slug not in config.LIVE_EXCLUDE_PAGES and not tour_on and not ask_on    # tour / Ask: keep the page still
+ask.start_page(slug)
 nav.run()
+if ask_on:
+    with ask_box:
+        ask.panel(slug)
 
 
 def _status() -> None:
@@ -74,7 +83,8 @@ def _status() -> None:
     if not live:
         live_status.caption("○ Live updates off")
     elif not refreshing:
-        live_status.caption("⏸ Paused on this page (you type here)" + when)
+        live_status.caption(("⏸ Paused while Ask is on" if ask_on else "⏸ Paused while the audio tour is on" if tour_on
+                             else "⏸ Paused on this page (you type here)") + when)
     else:
         now = pd.Timestamp.now(tz="America/New_York")
         closed = now.weekday() == 5 or (now.weekday() == 6 and now.hour < 18) or (now.weekday() == 4 and now.hour >= 17)

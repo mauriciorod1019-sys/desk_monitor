@@ -10,6 +10,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+import ask
 import config
 import data_loader as dl
 from analytics import briefing as br
@@ -71,6 +72,7 @@ def style(fig: go.Figure, height: int = 360, title: str | None = None, x: str | 
 
 def info_metric(col, label: str, value: str, note: str) -> None:
     """Metric whose delta is context, not a change: no arrow, neutral color."""
+    ask.record(label, value, note)
     try:
         col.metric(label, value, note, delta_color="off", delta_arrow="off")
     except TypeError:       # older Streamlit without delta_arrow
@@ -135,6 +137,7 @@ def sparkline(values: list[float], up: bool, w: int = 84, h: int = 24) -> str:
 
 def quote_row(q, sub: str = "", old: bool = False) -> str:
     """One market. `old` fades a row whose price is from an earlier session than the rest of the page."""
+    ask.record(q.label, br.fmt_level(q), f"{br.fmt_change(q)}, {br.dated_note(q)}")
     cls = "muted" if q.flat else "up" if q.up else "dn"
     sub_html = f"<span class='sub'>{sub}</span>" if sub else ""
     fade = " style='opacity:.55'" if old else ""
@@ -143,6 +146,7 @@ def quote_row(q, sub: str = "", old: bool = False) -> str:
 
 
 def text_row(label: str, value: str, change: str = "", cls: str = "", sub: str = "") -> str:
+    ask.record(label, value, f"{change} {sub}")
     sub_html = f"<span class='sub'>{sub}</span>" if sub else ""
     return (f"<div class='brow'><div class='lbl'>{label}{sub_html}</div><div></div><div class='lvl'>{value}</div>"
             f"<div class='chg {cls}'>{change}</div></div>")
@@ -286,6 +290,7 @@ def feed_pill(demo: bool) -> str:
 
 
 def kpi(k: str, v: str, s: str = "", color: str = "") -> str:
+    ask.record(k, v, s)
     c = f" style='color:{color}'" if color else ""
     return f"<div class='kpi'><div class='k'>{k}</div><div class='v'{c}>{v}</div><div class='s'>{s}</div></div>"
 

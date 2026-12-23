@@ -122,6 +122,17 @@ Hold **⌥ Option (Alt)** and click anything — a number, card, chart, table ro
 worth noting, with related terms to jump to. Anything showing a number also gets a "What this number means" box: what it is a share of, what to compare it with, a good/normal/bad verdict and a small-sample warning (`inspector_numbers.py`). Esc closes it. Content lives in `inspector_kb.py`: add an entry there to
 teach it a new term.
 
+### Ask the terminal
+Turn on **Ask** in the sidebar and type a question about the page or the market. A model on your Mac answers from the
+terminal's own numbers, with dates; nothing is sent anywhere and there is no API cost. It needs [Ollama](https://ollama.com)
+0.40.25 or newer running and a one-time `ollama pull gemma4:12b`; the model uses about 9 GB of memory while loaded.
+
+- The first load takes about a minute in the background and a new page about 20 seconds; answers then start within about 5.
+- Ollama keeps recent chats on this Mac's disk for up to 24 hours (`~/Library/Caches/ollama`, about 400 MB each).
+- It can't see charts or tables, or your numbers on Trade Ideas and Performance. A "Check this" note flags numbers it can't support.
+- It remembers the last 4 exchanges, clears when you change page, and pauses live updates while it's on.
+- After changing the model or rules, rerun `python tests/ask_eval.py` (`--set first` for the other 20) and grade the answers.
+
 ## v5 — Prep & Learn (your coaching layer)
 
 | Page | What it does |
