@@ -94,7 +94,7 @@ The original desk-tool methodology (straddles, Corwin–Schultz spreads, square-
 
 | Feature | Page | Source |
 |---|---|---|
-| Macro surprise scores (Actual vs Expected) + regional surprise index, fed into the signal engine | Events, Opportunities | Yahoo economic calendar |
+| Macro surprise scores (Actual vs Expected) + regional surprise index, fed into the signal engine | Events, Opportunities | Yahoo economic calendar (no forecasts published as of Dec 2026, so scores are off until they return) |
 | Prediction markets vs fed funds futures | Prediction Markets | Kalshi public API |
 | Fresher international macro (Eurostat, ONS, OECD, Japan) | Indicators | DBnomics |
 | Traders in Financial Futures + Disaggregated COT | COT Positioning | CFTC |

@@ -44,7 +44,11 @@ def surprises(demo: bool, back: int = 1) -> tuple[pd.DataFrame, pd.DataFrame, li
     """Scored economic calendar (released events) + regional surprise index."""
     cal = dl.fetch_econ_calendar(10, demo=demo, back=back)
     sc = sp.score_calendar(cal.data) if cal.data is not None else pd.DataFrame()
-    return sc, sp.region_index(sc), cal.warnings
+    warns = list(cal.warnings)
+    if len(sc) and sc["actual"].notna().sum() >= 10 and sc["expected"].isna().all():
+        warns.append("Economic calendar: Yahoo is not publishing economists' forecasts, so there are no surprise scores and "
+                     "the macro surprise factor is left out of trade ideas.")
+    return sc, sp.region_index(sc), warns
 
 
 def signal_universe_daily(demo: bool):

@@ -426,6 +426,9 @@ STOOQ_APIKEY = ""               # get one at https://stooq.com/q/d/?s=spy.us&get
 SURPRISE_INVERSE = ["unemployment", "jobless", "claims", "continuing"]
 # Market-impact weights for the regional surprise index (first keyword match wins; everything else = 1.0).
 # Rough ranking of how much each release typically moves front-end rates - CPI and payrolls dominate.
+CALENDAR_KEY = (r"cpi|pce|ppi|hicp|gdp|payroll|unemployment rate|jobless|jolts|retail (?:sales|control)|\bism\b|\bpmi\b|"
+                r"durable goods|consumer confidence|u mich (?:sentiment|1yr inf)|housing starts number|new home sales-units|"
+                r"industrial production|rate decision|ny fed manuf|philly fed business")   # releases shown on Events
 SURPRISE_WEIGHTS = [("core cpi", 3.0), ("cpi", 2.5), ("nonfarm", 3.0), ("payroll", 3.0), ("core pce", 2.0),
                     ("pce", 1.5), ("gdp", 2.0), ("unemployment rate", 2.0), ("retail sales", 1.5), ("ism", 1.5),
                     ("pmi", 1.2), ("ppi", 1.2), ("jobless", 0.7), ("claims", 0.7)]

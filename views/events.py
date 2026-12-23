@@ -25,6 +25,21 @@ def _fmt(v: float) -> str:
     return f"{v / 1e3:,.0f}K" if abs(v) >= 1e3 else f"{v:,.2f}".rstrip("0").rstrip(".")
 
 
+def key_releases(sc: pd.DataFrame, now: pd.Timestamp) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(latest results, next up) for the main economies' releases; Yahoo lists hundreds of minor ones a week."""
+    k = sc[sc["region"].isin(config.SURPRISE_REGION_CCY) & sc["event"].str.contains(config.CALENDAR_KEY, case=False, na=False)]
+    return (k[k["actual"].notna()].sort_values("time", ascending=False, kind="stable").head(12),
+            k[k["actual"].isna() & (k["time"] >= now)].sort_values("time", kind="stable").head(12))
+
+
+def release_text(r) -> str:
+    """'4.9 vs 4.8' against the forecast, or '4.9, prior 4.6' when there is no forecast. Never passes prior off as expected."""
+    a, e, l = r["actual"], r["expected"], r["last"]
+    if np.isfinite(a):
+        return f"{_fmt(a)} vs {_fmt(e)}" if np.isfinite(e) else f"{_fmt(a)}, prior {_fmt(l)}" if np.isfinite(l) else _fmt(a)
+    return f"exp {_fmt(e)}" if np.isfinite(e) else f"prior {_fmt(l)}" if np.isfinite(l) else ""
+
+
 def _surprise_strip(demo: bool) -> None:
     sc, idx, _ = pipeline.surprises(demo)
     if idx.empty:
@@ -89,15 +104,15 @@ def render(demo: bool, embedded: bool = False) -> None:
         sc, _, w = pipeline.surprises(demo)
         warns += w
         if len(sc):
-            rel = sc[sc["actual"].notna()].sort_values("time", ascending=False).head(10)
-            nxt = sc[sc["actual"].isna()].sort_values("time").head(8)
-            for title, part in (("Recent releases vs consensus", rel), ("Coming up", nxt)):
+            rel, nxt = key_releases(sc, ec.now_et())
+            has_exp = rel["expected"].notna().any()
+            for title, part in (("Recent releases vs consensus" if has_exp else "Recent releases vs prior reading", rel),
+                                ("Coming up", nxt)):
                 rows = ""
                 for _, r in part.iterrows():
                     v = r["verdict"]
                     col = {"Beat": BULL, "Hotter": BULL, "Miss": BEAR, "Cooler": BEAR}.get(v, "#8a8984")
-                    res = (f"{_fmt(r['actual'])} vs {_fmt(r['expected'])}" if np.isfinite(r["actual"])
-                           else f"exp {_fmt(r['expected'])}" if np.isfinite(r["expected"]) else "")
+                    res = release_text(r)
                     when = f"{pd.Timestamp(r['time']):%a %b %d %H:%M}" if pd.notna(r["time"]) else ""
                     rows += (f"<div class='crow'><div>{r['event']}<span class='sub'>{r['region']} · {when}</span></div>"
                              f"<div class='v'>{res}</div><div>{pill(v, col) if v else ''}</div></div>")

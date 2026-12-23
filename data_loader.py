@@ -763,17 +763,37 @@ def fetch_econ_calendar(days: int = 7, demo: bool = False, back: int = 1) -> Loa
     if demo:
         return LoadResult(demo_data.econ_calendar())
     import yfinance as yf
-    try:
-        start = pd.Timestamp.today().normalize() - pd.Timedelta(days=back)
-        days = days + back
-        df = yf.Calendars().get_economic_events_calendar(start=start.strftime("%Y-%m-%d"),
-                                                          end=(start + pd.Timedelta(days=days)).strftime("%Y-%m-%d"),
-                                                          limit=100)
-    except Exception as e:
-        return LoadResult(None, [_explain(e, "the economic calendar")])
-    if df is None or len(df) == 0:
-        return LoadResult(None, ["Yahoo returned no economic calendar events."])
-    return LoadResult(df.reset_index(), [])
+    start = pd.Timestamp.now(tz="America/New_York").tz_localize(None).normalize() - pd.Timedelta(days=back)
+    cal, frames, failed, err = yf.Calendars(), [], [], None
+    for day in pd.date_range(start, periods=days + back + 1):
+        try:
+            frames += _econ_day(cal, day)
+        except Exception as e:
+            failed.append(f"{day:%b %d}")
+            err = e
+    if not frames:
+        return LoadResult(None, [_explain(err, "the economic calendar")] if err
+                          else ["Yahoo returned no economic calendar events."])
+    df = pd.concat(frames, ignore_index=True)
+    df = df.drop_duplicates([c for c in ("Event", "Region", "Event Time", "For") if c in df.columns])
+    warns = [f"Economic calendar: Yahoo didn't return {', '.join(failed)}."] if failed else []
+    return LoadResult(df.sort_values("Event Time", ascending=False).reset_index(drop=True), warns)
+
+
+def _econ_day(cal, day: pd.Timestamp, page: int = 100) -> list[pd.DataFrame]:
+    """One day of Yahoo's calendar. Yahoo returns 100 rows at most, newest first, so a longer range silently loses its
+    earliest days. Full days are read in overlapping pages because rows with the same time can swap between pages."""
+    out, offset = [], 0
+    while offset < 1000:
+        d = cal.get_economic_events_calendar(start=f"{day:%Y-%m-%d}", end=f"{day + pd.Timedelta(days=1):%Y-%m-%d}",
+                                             limit=page, offset=offset)
+        if d is None or len(d) == 0:
+            break
+        out.append(d.reset_index())
+        if len(d) < page:
+            break
+        offset += page // 2
+    return out
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
